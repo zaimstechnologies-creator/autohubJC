@@ -1,12 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import {
-  JobCard,
-  BayCategory,
-  WORKSHOP_BAYS,
-  CAR_WASH_BAYS,
-} from '@/types';
+import { useState, useMemo, useEffect } from 'react';
+import type { JobCard, BayCategory } from '@/types';
+import { WORKSHOP_BAYS, CAR_WASH_BAYS } from '@/types';
 import BayMatrixCard from '@/components/BayMatrixCard';
 import AuthSessionButton from '@/components/AuthSessionButton';
 import {
@@ -16,19 +12,13 @@ import {
   Smartphone,
   PlusCircle,
   Search,
-  CheckCircle2,
-  DollarSign,
-  Clock,
-  Sparkles,
   RefreshCw,
   Archive,
   Layers,
   Settings,
   Car,
-  Filter,
   CreditCard,
   FileText,
-  Lock,
   Sun,
   Moon,
   PanelLeftClose,
@@ -37,22 +27,50 @@ import {
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useJobCards } from '@/hooks/useJobCards';
-import { useTheme } from '@/components/ThemeProvider';
+import { useTheme } from 'next-themes';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import DateRangeFilter from '@/components/DateRangeFilter';
+import ClosedTimeFilter from '@/components/ClosedTimeFilter';
+import CustomerTrackPage from '@/components/CustomerTrackPage';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const BUSINESS_TIME_ZONE = 'Asia/Karachi';
 const REGISTRY_PAGE_SIZE = 10;
+const BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const BUSINESS_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BUSINESS_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const ARCHIVE_CLOSED_AT_FORMATTER = new Intl.DateTimeFormat('en-PK', {
+  timeZone: BUSINESS_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 function businessDateKey(value?: string | null) {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
 
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+  return BUSINESS_DATE_FORMATTER.format(date);
 }
 
 function formatHours(hours: number) {
@@ -60,13 +78,49 @@ function formatHours(hours: number) {
   return `${hours.toFixed(1)} Hrs`;
 }
 
+function formatArchiveClosedAt(value?: string | null) {
+  if (!value) return 'Date not recorded';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date not recorded';
+
+  return ARCHIVE_CLOSED_AT_FORMATTER.format(date);
+}
+
+function matchesClosedDateRange(card: JobCard, fromDate: string, toDate: string) {
+  const closedDate = businessDateKey(card.closed_at || card.updated_at);
+  if (!closedDate) return false;
+  if (fromDate && closedDate < fromDate) return false;
+  if (toDate && closedDate > toDate) return false;
+  return true;
+}
+
+function businessTimeKey(value?: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  return BUSINESS_TIME_FORMATTER.format(date);
+}
+
+function matchesClosedTimeRange(card: JobCard, fromTime: string, toTime: string) {
+  const closedTime = businessTimeKey(card.closed_at || card.updated_at);
+  if (!closedTime) return false;
+  if (fromTime && closedTime < fromTime) return false;
+  if (toTime && closedTime > toTime) return false;
+  return true;
+}
+
 export default function WorkshopDashboard() {
   const { jobCards, loading, loadJobCards } = useJobCards();
-  const { theme, setTheme } = useTheme();
+  const { theme = 'dark', setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'matrix' | 'cards' | 'closed' | 'archive' | 'tracker' | 'settings'>('matrix');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [selectedBayFilter, setSelectedBayFilter] = useState<'ALL' | 'WORKSHOP' | 'CAR_WASH'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [archiveFromDate, setArchiveFromDate] = useState('');
+  const [archiveToDate, setArchiveToDate] = useState('');
+  const [closedFromTime, setClosedFromTime] = useState('');
+  const [closedToTime, setClosedToTime] = useState('');
   const [registryPage, setRegistryPage] = useState(1);
   const [lockedCardIds, setLockedCardIds] = useState<Set<string>>(new Set());
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -76,7 +130,14 @@ export default function WorkshopDashboard() {
 
   useEffect(() => {
     setRegistryPage(1);
-  }, [activeTab, searchQuery]);
+  }, [
+    activeTab,
+    searchQuery,
+    archiveFromDate,
+    archiveToDate,
+    closedFromTime,
+    closedToTime,
+  ]);
 
   useEffect(() => {
     const desktopBreakpoint = window.matchMedia('(min-width: 870px)');
@@ -230,66 +291,111 @@ export default function WorkshopDashboard() {
     }
   };
 
-  // Executive HUD Metrics
-  const activeCards = useMemo(
-    () => jobCards.filter((c) => c.status !== 'CLOSED_PAID'),
-    [jobCards]
-  );
-  const readyCards = useMemo(
-    () => jobCards.filter((c) => c.status === 'READY_FOR_DELIVERY'),
-    [jobCards]
-  );
-  const closedTodayCards = useMemo(() => {
+  const {
+    activeCards,
+    activeCardsByBay,
+    readyCards,
+    closedTodayCards,
+    totalInvoicedRevenue,
+    averageTurnaroundHours,
+    aiFirstPassRate,
+  } = useMemo(() => {
     const today = businessDateKey(new Date().toISOString());
-    return jobCards.filter(
-      (c) =>
-        c.status === 'CLOSED_PAID' &&
-        businessDateKey(c.closed_at || c.updated_at) === today
-    );
-  }, [jobCards]);
+    const activeCards: JobCard[] = [];
+    const activeCardsByBay = new Map<string, JobCard>();
+    const readyCards: JobCard[] = [];
+    const closedTodayCards: JobCard[] = [];
+    let totalInvoicedRevenue = 0;
+    let totalTurnaroundHours = 0;
+    let completedTurnaroundCount = 0;
+    let cardsWithConcern = 0;
+    let diagnosesCompleted = 0;
 
-  const totalInvoicedRevenue = useMemo(() => {
-    return closedTodayCards.reduce((sum, c) => sum + (Number(c.net_payable) || 0), 0);
-  }, [closedTodayCards]);
+    for (const card of jobCards) {
+      if (card.status !== 'CLOSED_PAID') {
+        activeCards.push(card);
 
-  const averageTurnaroundHours = useMemo(() => {
-    const completedDurations = closedTodayCards
-      .map((card) => {
-        const startedAt = new Date(card.created_at).getTime();
-        const completedAt = new Date(card.closed_at || card.updated_at).getTime();
-        const duration = completedAt - startedAt;
-        return Number.isFinite(duration) && duration >= 0 ? duration / 3_600_000 : null;
-      })
-      .filter((duration): duration is number => duration !== null);
+        const bayKey = `${card.bay_category}:${Number(card.bay_number)}`;
+        if (!activeCardsByBay.has(bayKey)) activeCardsByBay.set(bayKey, card);
+      }
 
-    if (completedDurations.length === 0) return null;
-    return completedDurations.reduce((sum, duration) => sum + duration, 0) / completedDurations.length;
-  }, [closedTodayCards]);
+      if (card.status === 'READY_FOR_DELIVERY') readyCards.push(card);
 
-  const aiFirstPassRate = useMemo(() => {
-    const cardsWithConcern = jobCards.filter((card) => card.customer_concern?.trim());
-    if (cardsWithConcern.length === 0) return null;
+      if (card.customer_concern?.trim()) {
+        cardsWithConcern += 1;
+        if (card.ai_diagnosis_result) diagnosesCompleted += 1;
+      }
 
-    const diagnosesCompleted = cardsWithConcern.filter((card) => card.ai_diagnosis_result).length;
-    return (diagnosesCompleted / cardsWithConcern.length) * 100;
-  }, [jobCards]);
+      if (
+        card.status !== 'CLOSED_PAID' ||
+        businessDateKey(card.closed_at || card.updated_at) !== today
+      ) {
+        continue;
+      }
 
-  // Filtered Cards for Registry
-  const filteredRegistry = useMemo(() => {
-    let list = jobCards;
-    if (activeTab === 'cards') {
-      list = activeCards;
-    } else if (activeTab === 'closed') {
-      list = closedTodayCards;
-    } else if (activeTab === 'archive') {
-      list = jobCards.filter((c) => c.status === 'CLOSED_PAID');
+      closedTodayCards.push(card);
+      totalInvoicedRevenue += Number(card.net_payable) || 0;
+
+      const startedAt = new Date(card.created_at).getTime();
+      const completedAt = new Date(card.closed_at || card.updated_at).getTime();
+      const duration = completedAt - startedAt;
+      if (Number.isFinite(duration) && duration >= 0) {
+        totalTurnaroundHours += duration / 3_600_000;
+        completedTurnaroundCount += 1;
+      }
     }
 
-    if (!searchQuery.trim()) return list;
+    return {
+      activeCards,
+      activeCardsByBay,
+      readyCards,
+      closedTodayCards,
+      totalInvoicedRevenue,
+      averageTurnaroundHours:
+        completedTurnaroundCount > 0
+          ? totalTurnaroundHours / completedTurnaroundCount
+          : null,
+      aiFirstPassRate:
+        cardsWithConcern > 0 ? (diagnosesCompleted / cardsWithConcern) * 100 : null,
+    };
+  }, [jobCards]);
+
+  const registryCards = useMemo(() => {
+    if (activeTab === 'cards') {
+      return activeCards;
+    }
+    if (activeTab === 'closed') {
+      return closedFromTime || closedToTime
+        ? closedTodayCards.filter(
+            (card) => matchesClosedTimeRange(card, closedFromTime, closedToTime)
+          )
+        : closedTodayCards;
+    }
+    if (activeTab === 'archive') {
+      return jobCards.filter(
+        (card) =>
+          card.status === 'CLOSED_PAID' &&
+          matchesClosedDateRange(card, archiveFromDate, archiveToDate)
+      );
+    }
+    return [];
+  }, [
+    jobCards,
+    activeTab,
+    activeCards,
+    closedTodayCards,
+    archiveFromDate,
+    archiveToDate,
+    closedFromTime,
+    closedToTime,
+  ]);
+
+  const filteredRegistry = useMemo(() => {
+    if (!searchQuery.trim()) return registryCards;
 
     const q = searchQuery.trim().toLowerCase();
     const plateQuery = q.replace(/[^a-z0-9]/g, '');
-    return list.filter((c) => {
+    return registryCards.filter((c) => {
       const plate = (c.plate_number || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const name = (c.customer_name || '').toLowerCase();
       const ro = (c.job_card_number || '').toLowerCase();
@@ -301,7 +407,7 @@ export default function WorkshopDashboard() {
         model.includes(q)
       );
     });
-  }, [jobCards, activeTab, activeCards, closedTodayCards, searchQuery]);
+  }, [registryCards, searchQuery]);
   const totalRegistryPages = Math.max(1, Math.ceil(filteredRegistry.length / REGISTRY_PAGE_SIZE));
   const currentRegistryPage = Math.min(registryPage, totalRegistryPages);
   useEffect(() => {
@@ -376,11 +482,15 @@ export default function WorkshopDashboard() {
           <button
             type="button"
             onClick={loadJobCards}
+            aria-busy={loading}
             className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-amber-500/50 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-slate-700/80 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-            title="Refresh Data"
-            aria-label="Refresh data"
+            title={loading ? 'Refreshing data...' : 'Refresh data'}
+            aria-label={loading ? 'Refreshing data' : 'Refresh data'}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              aria-hidden="true"
+              className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`}
+            />
           </button>
           <AuthSessionButton />
         </div>
@@ -594,7 +704,8 @@ export default function WorkshopDashboard() {
         {/* Executive Operations HUD */}
         {activeTab !== 'tracker' && (
         <div className="workshop-kpi-grid grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
+          <Card className="workshop-stat-card min-h-24 min-w-0 justify-between border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
+            <CardContent className="flex h-full flex-col justify-between p-0">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Active in Workshop
             </span>
@@ -604,7 +715,8 @@ export default function WorkshopDashboard() {
               </span>
               <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">Bays Engaged</span>
             </div>
-          </div>
+            </CardContent>
+          </Card>
 
           <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-emerald-500/30 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-emerald-800/50 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
@@ -722,85 +834,99 @@ export default function WorkshopDashboard() {
           )}
 
           {activeTab !== 'matrix' && (
-            <div className="relative w-full sm:min-w-[240px] sm:w-auto">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search job cards by plate number, customer, or job card number"
-                placeholder="Search plate number, customer, RO..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
-              />
-            </div>
+            <>
+              {activeTab === 'archive' && (
+                <DateRangeFilter
+                  fromDate={archiveFromDate}
+                  toDate={archiveToDate}
+                  onFromDateChange={setArchiveFromDate}
+                  onToDateChange={setArchiveToDate}
+                />
+              )}
+              {activeTab === 'closed' && (
+                <ClosedTimeFilter
+                  fromTime={closedFromTime}
+                  toTime={closedToTime}
+                  onFromTimeChange={setClosedFromTime}
+                  onToTimeChange={setClosedToTime}
+                />
+              )}
+              <div className="relative w-full sm:min-w-[240px] sm:w-auto">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search job cards by plate number, customer, or job card number"
+                  placeholder="Search plate number, customer, RO..."
+                  className="w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
+                />
+              </div>
+            </>
           )}
 
-          {settlementDialogCard && (
-            <div
-              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-              onClick={() => {
-                if (!isSettlementSaving) setSettlementDialogCard(null);
-              }}
-            >
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="settlement-dialog-title"
-                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-[#0f1425] sm:p-6"
-                onClick={(event) => event.stopPropagation()}
+          <Dialog
+            open={Boolean(settlementDialogCard)}
+            onOpenChange={(open) => {
+              if (!open && !isSettlementSaving) setSettlementDialogCard(null);
+            }}
+          >
+            {settlementDialogCard && (
+              <DialogContent
+                className="max-w-md rounded-2xl border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-[#0f1425] sm:p-6"
+                onEscapeKeyDown={(event) => {
+                  if (isSettlementSaving) event.preventDefault();
+                }}
+                onInteractOutside={(event) => {
+                  if (isSettlementSaving) event.preventDefault();
+                }}
               >
-                <div className="mb-4 flex items-start gap-3">
+                <DialogHeader className="mb-1 flex-row items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                     <CreditCard className="h-5 w-5" />
                   </span>
-                  <div>
-                    <h2 id="settlement-dialog-title" className="text-lg font-bold text-slate-900 dark:text-white">
+                  <div className="pr-7">
+                    <DialogTitle className="text-lg font-bold text-slate-900 dark:text-white">
                       Settle Job Card
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                    </DialogTitle>
+                    <DialogDescription className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                       {settlementDialogCard.job_card_number} · {settlementDialogCard.customer_name}
-                    </p>
+                    </DialogDescription>
                   </div>
-                </div>
+                </DialogHeader>
 
                 <p className="mb-5 text-sm text-slate-600 dark:text-slate-300">
                   Choose whether to open the PDF print dialog after marking this job card as paid.
                 </p>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
+                <DialogFooter className="grid gap-3 sm:grid-cols-2">
+                  <Button
                     type="button"
                     onClick={() => void handleSettlementChoice(true)}
                     disabled={isSettlementSaving}
-                    className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                    className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
                   >
                     <FileText className="h-4 w-4" />
                     {isSettlementSaving ? 'Updating...' : 'Save PDF & Close'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={() => void handleSettlementChoice(false)}
                     disabled={isSettlementSaving}
-                    className="min-h-11 rounded-xl border border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                    variant="outline"
+                    className="min-h-11 rounded-xl border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                   >
                     Just Update
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
         </div>
         )}
 
         {activeTab === 'tracker' && (
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#050915]">
-            <iframe
-              title="Customer vehicle tracking"
-              src="/track"
-              loading="lazy"
-              className="block h-[calc(100dvh-5rem)] min-h-[700px] w-full border-0 bg-slate-50 dark:bg-[#070b14]"
-            />
-          </section>
+          <CustomerTrackPage embedded />
         )}
 
         {/* TAB 1: 12-BAY MATRIX VIEW */}
@@ -821,9 +947,7 @@ export default function WorkshopDashboard() {
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr xl:grid-cols-3">
                   {WORKSHOP_BAYS.map((bay) => {
-                    const assignedCard = activeCards.find(
-                      (c) => c.bay_category === 'WORKSHOP' && Number(c.bay_number) === bay.id
-                    );
+                    const assignedCard = activeCardsByBay.get(`WORKSHOP:${bay.id}`);
                     const isLocked = assignedCard ? lockedCardIds.has(assignedCard.id) : false;
 
                     return (
@@ -859,9 +983,7 @@ export default function WorkshopDashboard() {
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr xl:grid-cols-3">
                   {CAR_WASH_BAYS.map((bay) => {
-                    const assignedCard = activeCards.find(
-                      (c) => c.bay_category === 'CAR_WASH' && Number(c.bay_number) === bay.id
-                    );
+                    const assignedCard = activeCardsByBay.get(`CAR_WASH:${bay.id}`);
                     const isLocked = assignedCard ? lockedCardIds.has(assignedCard.id) : false;
 
                     return (
@@ -906,6 +1028,9 @@ export default function WorkshopDashboard() {
                     <th className="whitespace-nowrap px-4 py-3">Make &amp; Model</th>
                     <th className="whitespace-nowrap px-4 py-3">Customer</th>
                     <th className="whitespace-nowrap px-4 py-3">Assigned Bay</th>
+                    {activeTab === 'archive' && (
+                      <th className="whitespace-nowrap px-4 py-3">Closed At</th>
+                    )}
                     <th className="whitespace-nowrap px-4 py-3">Status</th>
                     <th className="whitespace-nowrap px-4 py-3 text-right">Net Payable</th>
                     <th className="whitespace-nowrap px-4 py-3 text-center">Actions</th>
@@ -915,7 +1040,7 @@ export default function WorkshopDashboard() {
                   {loading && jobCards.length === 0
                     ? Array.from({ length: REGISTRY_PAGE_SIZE }, (_, index) => (
                         <tr key={`loading-${index}`} aria-hidden="true">
-                          {Array.from({ length: 8 }, (_, cellIndex) => (
+                          {Array.from({ length: activeTab === 'archive' ? 9 : 8 }, (_, cellIndex) => (
                             <td key={cellIndex} className="px-4 py-4">
                               <div className="h-4 animate-pulse rounded bg-slate-200 dark:bg-slate-700/60" />
                             </td>
@@ -953,6 +1078,11 @@ export default function WorkshopDashboard() {
                           {card.bay_category === 'CAR_WASH' ? 'Wash Bay' : 'Workshop Bay'}{' '}
                           {card.bay_number}
                         </td>
+                        {activeTab === 'archive' && (
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-600 dark:text-slate-300">
+                            {formatArchiveClosedAt(card.closed_at || card.updated_at)}
+                          </td>
+                        )}
                         <td className="whitespace-nowrap px-4 py-3">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -996,9 +1126,11 @@ export default function WorkshopDashboard() {
 
                   {!loading && filteredRegistry.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-500 italic">
+                      <td colSpan={activeTab === 'archive' ? 9 : 8} className="py-8 text-center text-slate-500 italic">
                         {searchQuery.trim()
-                          ? 'No job cards match that search. Check the plate number and try again.'
+                          ? 'No job cards match that search. Check the plate number or customer and try again.'
+                          : archiveFromDate || archiveToDate
+                          ? 'No paid and closed job cards match the selected date range.'
                           : 'No records match the current filter.'}
                       </td>
                     </tr>
@@ -1057,96 +1189,90 @@ export default function WorkshopDashboard() {
       </main>
       </div>
 
-      {/* Settings Modal */}
-      {settingsModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 dark:bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl dark:bg-[#0f1425] dark:border-slate-700">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Settings className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-                Workshop &amp; AI / TV Configuration
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSettingsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                aria-label="Close settings"
-              >
-                ✕
-              </button>
-            </div>
+      <Dialog open={settingsModalOpen} onOpenChange={setSettingsModalOpen}>
+        <DialogContent className="max-w-md space-y-5 rounded-2xl border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#0f1425] dark:text-white">
+          <DialogHeader className="border-b border-slate-200 pb-3 dark:border-slate-800">
+            <DialogTitle className="flex items-center gap-2 pr-7 text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              <Settings className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+              Workshop &amp; AI / TV Configuration
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Update appearance and lounge display settings.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
-                  Appearance Mode
-                </label>
-                <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
-                  <button
-                    type="button"
-                    onClick={() => setTheme('light')}
-                    aria-pressed={theme === 'light'}
-                    className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
-                      theme === 'light'
-                        ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                    }`}
-                  >
-                    <Sun className="h-4 w-4 text-amber-500" />
-                    Light Mode
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTheme('dark')}
-                    aria-pressed={theme === 'dark'}
-                    className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
-                      theme === 'dark'
-                        ? 'bg-slate-800 text-white shadow-sm ring-1 ring-slate-700'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                    }`}
-                  >
-                    <Moon className="h-4 w-4 text-sky-400" />
-                    Dark Mode
-                  </button>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1.5 block">
-                  Saved automatically in this browser for future visits.
-                </span>
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="mb-1.5 block font-semibold text-slate-700 dark:text-slate-300">
+                Appearance Mode
+              </label>
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+                <Button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  aria-pressed={theme === 'light'}
+                  variant="ghost"
+                  className={`h-auto w-full justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition hover:bg-transparent ${
+                    theme === 'light'
+                      ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <Sun className="h-4 w-4 text-amber-500" />
+                  Light Mode
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  aria-pressed={theme === 'dark'}
+                  variant="ghost"
+                  className={`h-auto w-full justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition hover:bg-transparent ${
+                    theme === 'dark'
+                      ? 'bg-slate-800 text-white shadow-sm ring-1 ring-slate-700'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <Moon className="h-4 w-4 text-sky-400" />
+                  Dark Mode
+                </Button>
               </div>
-
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                  YouTube Playlist ID (60" Lounge TV)
-                </label>
-                <input
-                  type="text"
-                  value={youtubePlaylistId}
-                  onChange={(e) => setYoutubePlaylistId(e.target.value)}
-                  placeholder="e.g. PLw-VjHDlEOgs658kAHR_LAaILBXb-s6Q5"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-mono dark:bg-slate-950 dark:border-slate-700 dark:text-white"
-                />
-                <span className="text-[10px] text-slate-500 mt-1 block">
-                  Configured YouTube IFrame Player list for lounge media stream.
-                </span>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                AI diagnostics use the server-side GEMINI_API_KEY configuration. API keys are never entered or stored in this browser.
-              </p>
+              <span className="mt-1.5 block text-[10px] text-slate-500">
+                Saved automatically in this browser for future visits.
+              </span>
             </div>
 
-            <div className="pt-2 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSettingsModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950"
-              >
-                Done
-              </button>
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                YouTube Playlist ID (60&quot; Lounge TV)
+              </label>
+              <input
+                type="text"
+                value={youtubePlaylistId}
+                onChange={(e) => setYoutubePlaylistId(e.target.value)}
+                placeholder="e.g. PLw-VjHDlEOgs658kAHR_LAaILBXb-s6Q5"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              <span className="mt-1 block text-[10px] text-slate-500">
+                Configured YouTube IFrame Player list for lounge media stream.
+              </span>
             </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              AI diagnostics use the server-side GEMINI_API_KEY configuration. API keys are never entered or stored in this browser.
+            </p>
           </div>
-        </div>
-      )}
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              onClick={() => setSettingsModalOpen(false)}
+              className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

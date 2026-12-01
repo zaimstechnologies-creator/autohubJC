@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Card, CardContent } from '@/components/ui/card';
+import ThemeToggle from '@/components/ThemeToggle';
 import {
   Wrench,
   Tv,
@@ -30,14 +32,15 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2 text-[10px] font-mono text-emerald-600 dark:text-emerald-400 sm:text-xs">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 dark:bg-emerald-400 opacity-50" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-          </span>
-          <span className="whitespace-nowrap">
-            12 Bays Online
-          </span>
+        <div className="ml-auto flex items-center gap-3">
+          <ThemeToggle />
+          <div className="flex items-center gap-2 text-[10px] font-mono text-emerald-600 dark:text-emerald-400 sm:text-xs">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 dark:bg-emerald-400 opacity-50" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+            </span>
+            <span className="whitespace-nowrap">12 Bays Online</span>
+          </div>
         </div>
       </header>
 
@@ -59,10 +62,9 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 sm:gap-5">
-          <Link
-            href="/workshop"
-            className="group relative flex min-h-[250px] min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-amber-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:p-6"
-          >
+          <Card asChild className="group relative min-h-[250px] rounded-2xl border-slate-200 bg-white p-0 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-amber-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+            <Link href="/workshop" className="flex min-h-[250px] flex-col justify-between p-5 sm:p-6">
+              <CardContent className="p-0">
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 transition group-hover:bg-amber-500 group-hover:text-slate-950">
@@ -87,12 +89,13 @@ export default function HomePage() {
               <span>Open workshop</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
-          </Link>
+              </CardContent>
+            </Link>
+          </Card>
 
-          <Link
-            href="/tv"
-            className="group relative flex min-h-[250px] min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-sky-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:p-6"
-          >
+          <Card asChild className="group relative min-h-[250px] rounded-2xl border-slate-200 bg-white p-0 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-sky-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
+            <Link href="/tv" className="flex min-h-[250px] flex-col justify-between p-5 sm:p-6">
+              <CardContent className="p-0">
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 transition group-hover:bg-sky-500 group-hover:text-slate-950">
@@ -117,12 +120,13 @@ export default function HomePage() {
               <span>Open lounge display</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
-          </Link>
+              </CardContent>
+            </Link>
+          </Card>
 
-          <Link
-            href="/track"
-            className="group relative flex min-h-[250px] min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:p-6 md:col-span-2 xl:col-span-1"
-          >
+          <Card asChild className="group relative min-h-[250px] rounded-2xl border-slate-200 bg-white p-0 shadow-lg shadow-slate-200/60 transition duration-300 hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-black/10 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 md:col-span-2 xl:col-span-1">
+            <Link href="/track" className="flex min-h-[250px] flex-col justify-between p-5 sm:p-6">
+              <CardContent className="p-0">
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition group-hover:bg-emerald-500 group-hover:text-slate-950">
@@ -147,7 +151,9 @@ export default function HomePage() {
               <span>Track a vehicle</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
-          </Link>
+              </CardContent>
+            </Link>
+          </Card>
         </div>
 
         <div className="grid grid-cols-1 gap-y-3 border-y border-slate-200 dark:border-slate-800/80 py-4 text-xs sm:grid-cols-2 sm:gap-y-4 sm:py-5 sm:text-sm xl:grid-cols-4 xl:gap-y-0">

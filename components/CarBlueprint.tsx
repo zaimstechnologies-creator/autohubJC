@@ -3,6 +3,16 @@
 import React, { useState } from 'react';
 import { InspectionMarker } from '@/types';
 import { AlertCircle, Trash2, Undo } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface CarBlueprintProps {
   markers: InspectionMarker[];
@@ -27,6 +37,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export default function CarBlueprint({ markers = [], onChange, readOnly = false }: CarBlueprintProps) {
   const [selectedType, setSelectedType] = useState<DefectType>('DENT');
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const canEdit = !readOnly && Boolean(onChange);
 
   const handleVehicleClick = (event: React.MouseEvent<SVGSVGElement>) => {
@@ -75,7 +86,7 @@ export default function CarBlueprint({ markers = [], onChange, readOnly = false 
 
   const handleClearAll = () => {
     if (!canEdit || !onChange || markers.length === 0) return;
-    if (window.confirm('Clear all defect markers on the vehicle?')) onChange([]);
+    setClearDialogOpen(true);
   };
 
   const counts = {
@@ -322,6 +333,30 @@ export default function CarBlueprint({ markers = [], onChange, readOnly = false 
         </div>
         <span className="font-mono text-slate-500">Total defects: {markers.length}</span>
       </div>
+
+      <AlertDialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+        <AlertDialogContent className="max-w-sm border-slate-200 bg-white dark:border-slate-700 dark:bg-[#0f1425]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-slate-900 dark:text-white">
+              Clear all defect markers?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes every marker from the vehicle inspection diagram. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (canEdit && onChange) onChange([]);
+              }}
+              className="bg-rose-600 text-white hover:bg-rose-500"
+            >
+              Clear markers
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
