@@ -52,6 +52,11 @@ export default function ClosedTimeFilter({
             aria-label="Filter today's closed cards from time"
             className="h-10 cursor-pointer rounded-xl border-slate-200 bg-slate-50 px-3 pr-10 text-sm font-normal text-slate-700 dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200 [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0"
           />
+          {!fromTime && (
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400 dark:text-slate-500">
+              Select time
+            </span>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -85,6 +90,11 @@ export default function ClosedTimeFilter({
             aria-label="Filter today's closed cards to time"
             className="h-10 cursor-pointer rounded-xl border-slate-200 bg-slate-50 px-3 pr-10 text-sm font-normal text-slate-700 dark:border-slate-700 dark:bg-[#020617] dark:text-slate-200 [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0"
           />
+          {!toTime && (
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400 dark:text-slate-500">
+              Select time
+            </span>
+          )}
           <Button
             type="button"
             variant="ghost"
