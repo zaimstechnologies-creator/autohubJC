@@ -88,8 +88,12 @@ CREATE TABLE IF NOT EXISTS job_cards (
   
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
-  closed_at TIMESTAMPTZ
+  closed_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ
 );
+
+ALTER TABLE public.job_cards
+  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
 ALTER TABLE public.job_cards
   DROP CONSTRAINT IF EXISTS job_cards_plate_number_format_check;
@@ -103,6 +107,9 @@ CREATE INDEX IF NOT EXISTS idx_job_cards_plate ON job_cards (plate_number);
 CREATE INDEX IF NOT EXISTS idx_job_cards_status ON job_cards (status);
 CREATE INDEX IF NOT EXISTS idx_job_cards_bay ON job_cards (bay_category, bay_number);
 CREATE INDEX IF NOT EXISTS idx_job_cards_updated_at ON job_cards (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_job_cards_deleted_at
+  ON job_cards (deleted_at)
+  WHERE deleted_at IS NOT NULL;
 
 -- 4. Enable Supabase Realtime Publication
 DO $$ BEGIN
@@ -164,6 +171,7 @@ AS $$
   FROM job_cards
   WHERE UPPER(REGEXP_REPLACE(plate_number, '\s+', '', 'g')) = UPPER(REGEXP_REPLACE(p_plate, '\s+', '', 'g'))
     AND status != 'CLOSED_PAID'
+    AND deleted_at IS NULL
   ORDER BY created_at DESC
   LIMIT 1;
 $$;
@@ -171,5 +179,26 @@ $$;
 REVOKE ALL ON FUNCTION get_public_vehicle_status(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION get_public_vehicle_status(TEXT)
   TO service_role;
+
+-- Purge soft-deleted job cards after the 72-hour retention period.
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+
+DO $$
+DECLARE
+  existing_job_id BIGINT;
+BEGIN
+  FOR existing_job_id IN
+    SELECT jobid FROM cron.job WHERE jobname = 'purge-expired-job-cards'
+  LOOP
+    PERFORM cron.unschedule(existing_job_id);
+  END LOOP;
+
+  PERFORM cron.schedule(
+    'purge-expired-job-cards',
+    '* * * * *',
+    $job$DELETE FROM public.job_cards
+         WHERE deleted_at <= NOW() - INTERVAL '3 days';$job$
+  );
+END $$;
 
 NOTIFY pgrst, 'reload schema';

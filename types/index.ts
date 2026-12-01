@@ -100,6 +100,7 @@ export interface JobCard {
   created_at: string;
   updated_at: string;
   closed_at?: string | null;
+  deleted_at?: string | null;
 }
 
 export interface AppSettings {

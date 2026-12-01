@@ -23,6 +23,10 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  AlertTriangle,
+  Clock3,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -44,6 +48,7 @@ import {
 
 const BUSINESS_TIME_ZONE = 'Asia/Karachi';
 const REGISTRY_PAGE_SIZE = 10;
+const DELETED_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 const BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: BUSINESS_TIME_ZONE,
   year: 'numeric',
@@ -86,6 +91,22 @@ function formatArchiveClosedAt(value?: string | null) {
   return ARCHIVE_CLOSED_AT_FORMATTER.format(date);
 }
 
+function formatDeletionTimeRemaining(deletedAt?: string | null) {
+  if (!deletedAt) return 'Deletion time unavailable';
+
+  const remainingMs = new Date(deletedAt).getTime() + DELETED_RETENTION_MS - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 'Permanent deletion is due';
+
+  const totalMinutes = Math.ceil(remainingMs / 60_000);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+
+  if (days > 0) return `${days}d ${hours}h remaining`;
+  if (hours > 0) return `${hours}h ${minutes}m remaining`;
+  return `${minutes}m remaining`;
+}
+
 function matchesClosedDateRange(card: JobCard, fromDate: string, toDate: string) {
   const closedDate = businessDateKey(card.closed_at || card.updated_at);
   if (!closedDate) return false;
@@ -122,16 +143,21 @@ export default function WorkshopDashboard() {
   const [closedFromTime, setClosedFromTime] = useState('');
   const [closedToTime, setClosedToTime] = useState('');
   const [registryPage, setRegistryPage] = useState(1);
+  const [jobCardListTab, setJobCardListTab] = useState<'active' | 'deleted'>('active');
   const [lockedCardIds, setLockedCardIds] = useState<Set<string>>(new Set());
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [settlementDialogCard, setSettlementDialogCard] = useState<JobCard | null>(null);
   const [isSettlementSaving, setIsSettlementSaving] = useState(false);
+  const [deleteDialogCard, setDeleteDialogCard] = useState<JobCard | null>(null);
+  const [isDeleteSaving, setIsDeleteSaving] = useState(false);
+  const [restoringCardId, setRestoringCardId] = useState<string | null>(null);
   const [youtubePlaylistId, setYoutubePlaylistId] = useState('PLfWI-z1AjtsA');
 
   useEffect(() => {
     setRegistryPage(1);
   }, [
     activeTab,
+    jobCardListTab,
     searchQuery,
     archiveFromDate,
     archiveToDate,
@@ -291,8 +317,59 @@ export default function WorkshopDashboard() {
     }
   };
 
+  const handleDeleteJobCard = async () => {
+    if (!deleteDialogCard || isDeleteSaving) return;
+
+    setIsDeleteSaving(true);
+    try {
+      const response = await fetch('/api/jobcards', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: deleteDialogCard.id,
+          lastUpdatedAt: deleteDialogCard.updated_at,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Failed to delete job card.');
+
+      toast.success('Job card moved to Deleted.');
+      setDeleteDialogCard(null);
+      setJobCardListTab('deleted');
+      await loadJobCards();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to delete job card.');
+    } finally {
+      setIsDeleteSaving(false);
+    }
+  };
+
+  const handleRestoreJobCard = async (card: JobCard) => {
+    if (restoringCardId) return;
+
+    setRestoringCardId(card.id);
+    try {
+      const response = await fetch('/api/jobcards', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: card.id, deletedAt: card.deleted_at }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Failed to restore job card.');
+
+      toast.success('Job card restored to Active.');
+      setJobCardListTab('active');
+      await loadJobCards();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to restore job card.');
+    } finally {
+      setRestoringCardId(null);
+    }
+  };
+
   const {
     activeCards,
+    deletedCards,
     activeCardsByBay,
     readyCards,
     closedTodayCards,
@@ -302,6 +379,7 @@ export default function WorkshopDashboard() {
   } = useMemo(() => {
     const today = businessDateKey(new Date().toISOString());
     const activeCards: JobCard[] = [];
+    const deletedCards: JobCard[] = [];
     const activeCardsByBay = new Map<string, JobCard>();
     const readyCards: JobCard[] = [];
     const closedTodayCards: JobCard[] = [];
@@ -312,6 +390,11 @@ export default function WorkshopDashboard() {
     let diagnosesCompleted = 0;
 
     for (const card of jobCards) {
+      if (card.deleted_at) {
+        deletedCards.push(card);
+        continue;
+      }
+
       if (card.status !== 'CLOSED_PAID') {
         activeCards.push(card);
 
@@ -347,6 +430,7 @@ export default function WorkshopDashboard() {
 
     return {
       activeCards,
+      deletedCards,
       activeCardsByBay,
       readyCards,
       closedTodayCards,
@@ -362,7 +446,7 @@ export default function WorkshopDashboard() {
 
   const registryCards = useMemo(() => {
     if (activeTab === 'cards') {
-      return activeCards;
+      return jobCardListTab === 'active' ? activeCards : deletedCards;
     }
     if (activeTab === 'closed') {
       return closedFromTime || closedToTime
@@ -382,7 +466,9 @@ export default function WorkshopDashboard() {
   }, [
     jobCards,
     activeTab,
+    jobCardListTab,
     activeCards,
+    deletedCards,
     closedTodayCards,
     archiveFromDate,
     archiveToDate,
@@ -851,17 +937,19 @@ export default function WorkshopDashboard() {
                   onToTimeChange={setClosedToTime}
                 />
               )}
-              <div className="relative w-full sm:min-w-[240px] sm:w-auto">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search job cards by plate number, customer, or job card number"
-                  placeholder="Search plate number, customer, RO..."
-                  className="w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
-                />
-              </div>
+              {activeTab !== 'cards' && (
+                <div className="relative w-full sm:ml-auto sm:min-w-[240px] sm:w-auto">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search job cards by plate number, customer, or job card number"
+                    placeholder="Search plate number, customer, RO..."
+                    className="w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
+                  />
+                </div>
+              )}
             </>
           )}
 
@@ -917,6 +1005,71 @@ export default function WorkshopDashboard() {
                     className="min-h-11 rounded-xl border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                   >
                     Just Update
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
+
+          <Dialog
+            open={Boolean(deleteDialogCard)}
+            onOpenChange={(open) => {
+              if (!open && !isDeleteSaving) setDeleteDialogCard(null);
+            }}
+          >
+            {deleteDialogCard && (
+              <DialogContent
+                className="max-w-md rounded-2xl border-red-300 bg-white p-5 shadow-2xl dark:border-red-900/80 dark:bg-[#100c10] sm:p-6"
+                onEscapeKeyDown={(event) => {
+                  if (isDeleteSaving) event.preventDefault();
+                }}
+                onInteractOutside={(event) => {
+                  if (isDeleteSaving) event.preventDefault();
+                }}
+              >
+                <DialogHeader className="mb-1 flex-row items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                    <AlertTriangle className="h-5 w-5" />
+                  </span>
+                  <div className="pr-7">
+                    <DialogTitle className="text-lg font-bold text-slate-900 dark:text-white">
+                      Delete Job Card?
+                    </DialogTitle>
+                    <DialogDescription className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                      {deleteDialogCard.job_card_number} · {deleteDialogCard.customer_name}
+                    </DialogDescription>
+                  </div>
+                </DialogHeader>
+
+                <div className="mb-5 space-y-3 text-sm text-slate-700 dark:text-slate-300">
+                  <p>This job card will move to the Deleted section and become inactive immediately.</p>
+                  <p>
+                    It will be permanently deleted from the database after 3 days. After that,
+                    its data cannot be recovered.
+                  </p>
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-semibold text-red-800 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-300">
+                    This action results in permanent data loss when the retention period ends.
+                  </p>
+                </div>
+
+                <DialogFooter className="grid gap-3 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    onClick={() => setDeleteDialogCard(null)}
+                    disabled={isDeleteSaving}
+                    variant="outline"
+                    className="min-h-11 rounded-xl border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void handleDeleteJobCard()}
+                    disabled={isDeleteSaving}
+                    className="min-h-11 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-600 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {isDeleteSaving ? 'Deleting...' : 'Delete Job Card'}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -1011,6 +1164,67 @@ export default function WorkshopDashboard() {
           <div
             className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10"
           >
+            {activeTab === 'cards' && (
+              <>
+                <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+                  <div
+                    role="tablist"
+                    aria-label="Job card status"
+                    className="inline-flex w-fit rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-[#020617]"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={jobCardListTab === 'active'}
+                      onClick={() => setJobCardListTab('active')}
+                      className={`min-h-9 rounded-lg px-4 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        jobCardListTab === 'active'
+                          ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      Active <span className="ml-1 tabular-nums">{activeCards.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={jobCardListTab === 'deleted'}
+                      onClick={() => setJobCardListTab('deleted')}
+                      className={`min-h-9 rounded-lg px-4 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 ${
+                        jobCardListTab === 'deleted'
+                          ? 'bg-red-700 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      Deleted <span className="ml-1 tabular-nums">{deletedCards.length}</span>
+                    </button>
+                  </div>
+                  <div className="relative w-full sm:ml-auto sm:max-w-xs">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      aria-label="Search job cards by plate number, customer, or job card number"
+                      placeholder="Search plate number, customer, RO..."
+                      className="w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
+                    />
+                  </div>
+                </div>
+                {jobCardListTab === 'deleted' && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+                  >
+                    <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>
+                      Deleted job cards are permanently removed from the database 3 days after deletion.
+                      The remaining time is shown for each card. Restore a card before the retention period ends.
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
             <p className="px-4 pt-3 text-[11px] text-slate-500 dark:text-slate-400 sm:hidden">
               Swipe left or right to view all columns.
             </p>
@@ -1086,14 +1300,18 @@ export default function WorkshopDashboard() {
                         <td className="whitespace-nowrap px-4 py-3">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              isReady
+                              jobCardListTab === 'deleted' && activeTab === 'cards'
+                                ? 'border border-red-500/40 bg-red-500/15 text-red-700 dark:bg-red-500/20 dark:text-red-300'
+                                : isReady
                                 ? 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-400 animate-pulse'
                                 : isClosed
                                 ? 'bg-blue-500/15 text-blue-700 border border-blue-500/40 dark:bg-blue-500/20 dark:text-blue-400'
                                 : 'bg-amber-500/15 text-amber-700 border border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300'
                             }`}
                           >
-                            {card.status.replace(/_/g, ' ')}
+                            {jobCardListTab === 'deleted' && activeTab === 'cards'
+                              ? 'INACTIVE · DELETED'
+                              : card.status.replace(/_/g, ' ')}
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -1101,22 +1319,56 @@ export default function WorkshopDashboard() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <Link
-                              href={`/workshop/job-card/${card.id}`}
-                              className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                            >
-                              Edit / Print
-                            </Link>
+                            {activeTab === 'cards' && jobCardListTab === 'deleted' ? (
+                              <>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                                  <Clock3 className="h-3.5 w-3.5" />
+                                  {formatDeletionTimeRemaining(card.deleted_at)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRestoreJobCard(card)}
+                                  disabled={restoringCardId !== null}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-wait disabled:opacity-60 dark:border-emerald-900/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+                                  title="Restore this job card to Active"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  {restoringCardId === card.id ? 'Restoring...' : 'Restore'}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <Link
+                                  href={`/workshop/job-card/${card.id}`}
+                                  className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                >
+                                  Edit / Print
+                                </Link>
 
-                            {!isClosed && (
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateStatus(card.id, 'CLOSED_PAID', card.updated_at)}
-                                className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                                title="Settle & Mark Paid"
-                              >
-                                Settle
-                              </button>
+                                {!isClosed && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateStatus(card.id, 'CLOSED_PAID', card.updated_at)}
+                                      className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                      title="Settle & Mark Paid"
+                                    >
+                                      Settle
+                                    </button>
+                                    {activeTab === 'cards' && jobCardListTab === 'active' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeleteDialogCard(card)}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-bold text-red-800 transition hover:border-red-400 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 dark:border-red-900/80 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+                                        title="Move active job card to Deleted"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Delete
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { isSupabaseServerConfigured, supabaseServer } from '@/lib/supabaseServerClient';
-import { getSupabaseJobCardsErrorMessage } from '@/lib/supabaseErrorMessage';
+import {
+  getSupabaseJobCardsErrorMessage,
+  isDeletedAtColumnMissing,
+} from '@/lib/supabaseErrorMessage';
 import type { JobCard } from '@/types';
 
 type LoungeJobCard = Pick<
@@ -44,14 +47,26 @@ export async function GET() {
     );
   }
 
-  const { data, error } = await supabaseServer
+  let result = await supabaseServer
     .from('job_cards')
     .select(
       'id, job_card_number, make_model, plate_number, variant, bay_category, bay_number, status, departments, updated_at'
     )
     .neq('status', 'CLOSED_PAID')
+    .is('deleted_at', null)
     .order('updated_at', { ascending: false });
 
+  if (isDeletedAtColumnMissing(result.error)) {
+    result = await supabaseServer
+      .from('job_cards')
+      .select(
+        'id, job_card_number, make_model, plate_number, variant, bay_category, bay_number, status, departments, updated_at'
+      )
+      .neq('status', 'CLOSED_PAID')
+      .order('updated_at', { ascending: false });
+  }
+
+  const { data, error } = result;
   if (error) {
     const message = getSupabaseJobCardsErrorMessage(error);
     console.error('Supabase TV queue query failed:', message);

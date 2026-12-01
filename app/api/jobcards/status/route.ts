@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSupabaseServerConfigured, supabaseServer } from '@/lib/supabaseServerClient';
-import { getSupabaseJobCardsErrorMessage } from '@/lib/supabaseErrorMessage';
+import {
+  getSupabaseJobCardsErrorMessage,
+  isDeletedAtColumnMissing,
+} from '@/lib/supabaseErrorMessage';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VALID_STATUSES = new Set(['INTAKE', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED_PAID']);
@@ -47,13 +50,26 @@ export async function PATCH(req: NextRequest) {
     let query = supabaseServer
       .from('job_cards')
       .update(update)
-      .eq(UUID_PATTERN.test(id) ? 'id' : 'job_card_number', id);
+      .eq(UUID_PATTERN.test(id) ? 'id' : 'job_card_number', id)
+      .is('deleted_at', null);
 
     if (typeof lastUpdatedAt === 'string' && lastUpdatedAt) {
       query = query.eq('updated_at', lastUpdatedAt);
     }
 
-    const { data, error } = await query.select('*').maybeSingle();
+    let result = await query.select('*').maybeSingle();
+    if (isDeletedAtColumnMissing(result.error)) {
+      let legacyQuery = supabaseServer
+        .from('job_cards')
+        .update(update)
+        .eq(UUID_PATTERN.test(id) ? 'id' : 'job_card_number', id);
+      if (typeof lastUpdatedAt === 'string' && lastUpdatedAt) {
+        legacyQuery = legacyQuery.eq('updated_at', lastUpdatedAt);
+      }
+      result = await legacyQuery.select('*').maybeSingle();
+    }
+
+    const { data, error } = result;
     if (error) {
       const message = getSupabaseJobCardsErrorMessage(error);
       console.error('Supabase job-card status update failed:', message);

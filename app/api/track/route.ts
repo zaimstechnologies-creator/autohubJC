@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSupabaseServerConfigured, supabaseServer } from '@/lib/supabaseServerClient';
-import { getSupabaseJobCardsErrorMessage } from '@/lib/supabaseErrorMessage';
+import {
+  getSupabaseJobCardsErrorMessage,
+  isDeletedAtColumnMissing,
+} from '@/lib/supabaseErrorMessage';
 import { PublicVehicleStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -38,14 +41,26 @@ export async function GET(req: NextRequest) {
     return trackResponse({ success: true, data: rpcData[0] });
   }
 
-  const { data, error } = await supabaseServer
+  let result = await supabaseServer
     .from('job_cards')
     .select(
       'job_card_number, plate_number, make_model, variant, bay_category, bay_number, status, departments, updated_at, created_at'
     )
     .neq('status', 'CLOSED_PAID')
+    .is('deleted_at', null)
     .order('created_at', { ascending: false });
 
+  if (isDeletedAtColumnMissing(result.error)) {
+    result = await supabaseServer
+      .from('job_cards')
+      .select(
+        'job_card_number, plate_number, make_model, variant, bay_category, bay_number, status, departments, updated_at, created_at'
+      )
+      .neq('status', 'CLOSED_PAID')
+      .order('created_at', { ascending: false });
+  }
+
+  const { data, error } = result;
   if (error) {
     const message = getSupabaseJobCardsErrorMessage(error);
     console.error('Supabase public tracking query failed:', message);

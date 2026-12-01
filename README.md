@@ -115,6 +115,8 @@ Do not commit `.env.local` or share these secrets. `SUPABASE_SERVICE_ROLE_KEY` i
 
 Sessions use a persistent HttpOnly, SameSite=Strict cookie, Secure in production, and expire 14 days after sign-in. Each sign-in creates a unique signed token. There is no refresh token for this single administrator account; sign in again after expiration. Logout clears the browser cookie; rotate `AUTH_SECRET` to invalidate all issued sessions. After changing the password policy, generate a new `AUTH_PASSWORD_HASH` and update it in `.env.local` and the deployment's secret settings.
 
+The schema adds soft deletion for job cards and schedules a PostgreSQL `pg_cron` task to permanently purge deleted cards after 3 days. Apply the schema using the Supabase database owner/SQL editor so the extension and scheduled cleanup can be installed. The application code does not execute this schema automatically.
+
 ## 💻 Local Testing & Development
 
 You can test the full multi-screen experience on your local computer before deploying:

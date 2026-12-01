@@ -28,6 +28,7 @@ export async function fetchJobCards(): Promise<JobCard[]> {
       const { data, error } = await supabase
         .from('job_cards')
         .select('*')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false });
       
       if (!error && data) {
@@ -60,6 +61,7 @@ export async function fetchJobCardById(id: string): Promise<JobCard | null> {
         .from('job_cards')
         .select('*')
         .eq('id', id)
+        .is('deleted_at', null)
         .single();
       
       if (!error && data) {
@@ -98,6 +100,7 @@ export async function saveJobCard(jobCard: Partial<JobCard> & { plate_number: st
           .from('job_cards')
           .update(payload)
           .eq('id', jobCard.id)
+          .is('deleted_at', null)
           .select()
           .single();
 
@@ -152,6 +155,7 @@ export async function updateJobCardBayAndStatus(
           ...(status === 'CLOSED_PAID' ? { closed_at: new Date().toISOString() } : {}),
         })
         .eq('id', id);
+      query = query.is('deleted_at', null);
 
       // Mutex optimistic lock check if lastUpdatedAt is specified
       if (lastUpdatedAt) {
@@ -205,6 +209,7 @@ export async function fetchPublicVehicleStatus(plate: string): Promise<PublicVeh
         .select('job_card_number, plate_number, make_model, variant, bay_category, bay_number, status, departments, updated_at, created_at')
         .ilike('plate_number', `%${cleanPlate}%`)
         .neq('status', 'CLOSED_PAID')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(1);
 

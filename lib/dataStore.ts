@@ -107,5 +107,6 @@ export function normalizeJobCard(item: any): JobCard {
     created_at: item.created_at || item.createdAt || new Date().toISOString(),
     updated_at: item.updated_at || item.updatedAt || new Date().toISOString(),
     closed_at: item.closed_at || item.closedAt || null,
+    deleted_at: item.deleted_at || null,
   };
 }
