@@ -134,7 +134,7 @@ export default function LoginPage() {
             className="h-[62px] w-auto object-contain"
           />
         </div>
-        <header className="mb-5 text-center">
+        <header className="mb-7 text-center">
           <h1 id="login-title" className="text-[23px] font-black tracking-[0.01em] text-[#17233e]">
             AL SHAHEEN AUTO HUB
           </h1>
@@ -143,11 +143,11 @@ export default function LoginPage() {
           </p>
         </header>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <div>
             <label
               htmlFor="username"
-              className={`mb-1.5 block text-[12px] font-extrabold tracking-wide ${
+              className={`mb-2 block text-xs font-extrabold tracking-wide ${
                 usernameInvalid ? 'text-red-700' : 'text-slate-800'
               }`}
             >
@@ -179,7 +179,7 @@ export default function LoginPage() {
                 }))
               }
               placeholder="Enter admin username"
-              className={`h-12 w-full rounded-[10px] border px-4 text-[14px] outline-none transition placeholder:text-slate-400 ${
+              className={`login-field h-12 w-full rounded-[10px] border bg-white px-4 text-sm font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 ${
                 usernameInvalid
                   ? 'border-red-500 focus:border-red-600 focus:ring-2 focus:ring-red-600/20'
                   : 'border-slate-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20'
@@ -195,7 +195,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="password"
-              className={`mb-1.5 block text-[12px] font-extrabold tracking-wide ${
+              className={`mb-2 block text-xs font-extrabold tracking-wide ${
                 passwordInvalid ? 'text-red-700' : 'text-slate-800'
               }`}
             >
@@ -230,7 +230,7 @@ export default function LoginPage() {
                   }))
                 }
                 placeholder="Enter your 12-character password"
-                className={`h-12 w-full rounded-[10px] border px-4 pr-12 text-[14px] outline-none transition placeholder:text-slate-400 ${
+                className={`login-field h-12 w-full rounded-[10px] border bg-white px-4 pr-12 text-sm font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 ${
                   passwordInvalid
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-600/20'
                     : 'border-slate-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20'

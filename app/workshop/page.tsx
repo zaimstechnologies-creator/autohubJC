@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   JobCard,
   BayCategory,
@@ -31,6 +31,8 @@ import {
   Lock,
   Sun,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -38,6 +40,7 @@ import { useJobCards } from '@/hooks/useJobCards';
 import { useTheme } from '@/components/ThemeProvider';
 
 const BUSINESS_TIME_ZONE = 'Asia/Karachi';
+const REGISTRY_PAGE_SIZE = 10;
 
 function businessDateKey(value?: string | null) {
   if (!value) return null;
@@ -61,13 +64,46 @@ export default function WorkshopDashboard() {
   const { jobCards, loading, loadJobCards } = useJobCards();
   const { theme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'matrix' | 'cards' | 'closed' | 'archive' | 'settings'>('matrix');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [selectedBayFilter, setSelectedBayFilter] = useState<'ALL' | 'WORKSHOP' | 'CAR_WASH'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [registryPage, setRegistryPage] = useState(1);
   const [lockedCardIds, setLockedCardIds] = useState<Set<string>>(new Set());
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [settlementDialogCard, setSettlementDialogCard] = useState<JobCard | null>(null);
   const [isSettlementSaving, setIsSettlementSaving] = useState(false);
   const [youtubePlaylistId, setYoutubePlaylistId] = useState('PLfWI-z1AjtsA');
+
+  useEffect(() => {
+    setRegistryPage(1);
+  }, [activeTab, searchQuery]);
+
+  useEffect(() => {
+    const desktopBreakpoint = window.matchMedia('(min-width: 870px)');
+    const handleBreakpointChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setIsSidebarCollapsed(true);
+    };
+
+    desktopBreakpoint.addEventListener('change', handleBreakpointChange);
+    return () => desktopBreakpoint.removeEventListener('change', handleBreakpointChange);
+  }, []);
+
+  useEffect(() => {
+    if (isSidebarCollapsed || window.matchMedia('(min-width: 870px)').matches) return;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsSidebarCollapsed(true);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSidebarCollapsed]);
+
   // Mutex Lock helper
   const acquireLock = (cardId: string) => {
     setLockedCardIds((prev) => new Set(prev).add(cardId));
@@ -251,99 +287,316 @@ export default function WorkshopDashboard() {
 
     if (!searchQuery.trim()) return list;
 
-    const q = searchQuery.toLowerCase().replace(/\s+/g, '');
+    const q = searchQuery.trim().toLowerCase();
+    const plateQuery = q.replace(/[^a-z0-9]/g, '');
     return list.filter((c) => {
-      const plate = (c.plate_number || '').toLowerCase().replace(/\s+/g, '');
+      const plate = (c.plate_number || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const name = (c.customer_name || '').toLowerCase();
       const ro = (c.job_card_number || '').toLowerCase();
       const model = (c.make_model || '').toLowerCase();
-      return plate.includes(q) || name.includes(q) || ro.includes(q) || model.includes(q);
+      return (
+        (plateQuery.length > 0 && plate.includes(plateQuery)) ||
+        name.includes(q) ||
+        ro.includes(q) ||
+        model.includes(q)
+      );
     });
   }, [jobCards, activeTab, activeCards, closedTodayCards, searchQuery]);
+  const totalRegistryPages = Math.max(1, Math.ceil(filteredRegistry.length / REGISTRY_PAGE_SIZE));
+  const currentRegistryPage = Math.min(registryPage, totalRegistryPages);
+  useEffect(() => {
+    setRegistryPage((current) => Math.min(current, totalRegistryPages));
+  }, [totalRegistryPages]);
+
+  const firstVisibleRegistryIndex = (currentRegistryPage - 1) * REGISTRY_PAGE_SIZE;
+  const visibleRegistry = filteredRegistry.slice(
+    firstVisibleRegistryIndex,
+    firstVisibleRegistryIndex + REGISTRY_PAGE_SIZE
+  );
+  const firstVisibleRegistryItem = filteredRegistry.length ? firstVisibleRegistryIndex + 1 : 0;
+  const lastVisibleRegistryItem = Math.min(
+    firstVisibleRegistryIndex + visibleRegistry.length,
+    filteredRegistry.length
+  );
+  const firstPageInWindow = Math.max(
+    1,
+    Math.min(currentRegistryPage - 2, totalRegistryPages - 4)
+  );
+  const visiblePageNumbers = Array.from(
+    { length: Math.min(5, totalRegistryPages) },
+    (_, index) => firstPageInWindow + index
+  );
+
+  const sidebarItemClass = (selected: boolean) =>
+    `flex min-h-10 w-full shrink-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+      selected
+        ? 'border-amber-500/60 bg-amber-500 text-slate-950 shadow-sm'
+        : 'border-slate-200/80 text-slate-600 hover:border-amber-500/40 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800/90 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+    } ${
+      isSidebarCollapsed
+        ? 'max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:justify-center max-[869px]:px-1 max-[869px]:py-2'
+        : ''
+    }`;
+
+  const compactSidebarLabelClass = isSidebarCollapsed
+    ? 'max-[869px]:whitespace-normal max-[869px]:text-center max-[869px]:text-[10px] max-[869px]:leading-snug'
+    : '';
+  const compactSidebarHeadingClass = isSidebarCollapsed
+    ? 'max-[869px]:px-0 max-[869px]:text-center max-[869px]:text-[9px] max-[869px]:leading-tight'
+    : '';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+    <div
+      className={`workshop-dashboard flex flex-col bg-slate-100 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070b14] dark:text-slate-100 ${
+        activeTab === 'matrix'
+          ? 'min-h-screen'
+          : 'h-dvh overflow-hidden md:h-auto md:min-h-screen md:overflow-visible'
+      }`}
+    >
       {/* Top Header Bar */}
-      <header className="sticky top-0 z-30 flex flex-col gap-3 border-b border-slate-200 bg-white/95 px-3 py-3 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/95 sm:px-6 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3 lg:w-auto">
-          <div className="bg-white p-1 rounded-xl shadow-md border border-slate-200 dark:border-slate-700/40 flex items-center justify-center">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 shadow-sm shadow-slate-900/[0.03] backdrop-blur-md dark:border-slate-800/80 dark:bg-[#020616]/95 dark:shadow-black/10 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex h-10 w-28 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700/60">
             <img
               src="/logo.png"
               alt="Al Shaheen Auto Hub"
-              className="h-9 w-auto shrink-0 object-contain sm:h-10"
+              className="h-full w-full object-contain"
             />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h1 className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white sm:text-base">
+              <h1 className="truncate text-xs font-extrabold uppercase tracking-wide text-slate-900 dark:text-white sm:text-sm">
                 Al Shaheen Auto Hub
               </h1>
-              <span className="rounded-full border border-[#ba1825]/30 bg-[#ba1825]/10 px-2 py-0.5 font-mono text-[9px] font-bold text-[#ba1825] dark:border-[#ba1825]/40 dark:bg-[#ba1825]/20 dark:text-rose-300 sm:text-[10px]">
+              <span className="rounded-full border border-alshaheen-crimson/25 bg-alshaheen-crimson/10 px-2 py-0.5 text-[9px] font-semibold text-alshaheen-crimson dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300 sm:text-[10px]">
                 Enterprise OS
               </span>
             </div>
-            <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400 sm:text-[11px]">
+            <p className="hidden text-[10px] leading-snug text-slate-500 dark:text-slate-400 sm:block sm:text-[11px]">
               Main Bedian Road, DHA Phase 6, Lahore • Tel: +92 344-1411123
             </p>
           </div>
         </div>
 
-        {/* Global Action Links */}
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end sm:gap-2.5 lg:w-auto">
-          <Link
-            href="/tv"
-            target="_blank"
-            className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-sky-500/30 bg-white px-2.5 py-2 text-center text-[11px] font-bold leading-tight text-sky-600 shadow-sm transition hover:bg-sky-50 dark:bg-slate-900 dark:text-sky-400 dark:shadow dark:hover:bg-slate-800 sm:px-3.5 sm:text-xs"
-          >
-            <Tv className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-            60" Lounge TV (Live)
-          </Link>
-          <Link
-            href="/track"
-            target="_blank"
-            className="flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-white px-2.5 py-2 text-center text-[11px] font-bold leading-tight text-emerald-600 shadow-sm transition hover:bg-emerald-50 dark:bg-slate-900 dark:text-emerald-400 dark:shadow dark:hover:bg-slate-800 sm:px-3.5 sm:text-xs"
-          >
-            <Smartphone className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            Customer Tracker
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setSettingsModalOpen(true)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
-            title="AI & Lounge Settings"
-            aria-label="AI and lounge settings"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={loadJobCards}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-amber-500/50 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-slate-700/80 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             title="Refresh Data"
             aria-label="Refresh data"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-
-          <AuthSessionButton fullWidth />
-
-          <Link
-            href="/workshop/job-card/new"
-            className="col-span-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ba1825] px-4 py-2 text-center text-xs font-bold leading-tight text-white shadow-lg shadow-rose-950/40 transition hover:bg-[#a1141f] sm:col-span-1 sm:w-auto"
-          >
-            <PlusCircle className="w-4 h-4" />
-            Create New Job Card
-          </Link>
+          <AuthSessionButton />
         </div>
       </header>
 
       {/* Main Workspace Body */}
-      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 space-y-4 p-3 sm:space-y-6 sm:p-6">
+      <div className="flex min-h-0 flex-1 flex-row">
+        {!isSidebarCollapsed && (
+          <button
+            type="button"
+            aria-label="Close workshop navigation"
+            tabIndex={-1}
+            onClick={() => {
+              document.getElementById('workshop-sidebar-toggle')?.focus();
+              setIsSidebarCollapsed(true);
+            }}
+            className="fixed inset-x-0 bottom-0 top-16 z-30 cursor-default bg-black/60 backdrop-blur-[2px] min-[870px]:hidden"
+          />
+        )}
+        <aside
+          className={`sticky top-16 flex h-[calc(100vh-4rem)] w-28 shrink-0 flex-col min-[870px]:z-20 min-[870px]:w-56 ${
+            isSidebarCollapsed ? 'z-20' : 'z-40'
+          }`}
+        >
+          <div
+            className={`flex h-full w-full flex-col border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#020616] min-[870px]:relative min-[870px]:inset-auto min-[870px]:z-auto min-[870px]:w-full min-[870px]:shadow-none ${
+              isSidebarCollapsed
+                ? 'relative'
+                : 'absolute inset-y-0 left-0 z-40 w-56 shadow-2xl shadow-black/30'
+            }`}
+          >
+          <nav
+            id="workshop-navigation"
+            aria-label="Workshop navigation"
+            className={`flex min-h-0 flex-1 w-full max-w-full flex-col items-stretch gap-3 overflow-y-auto overscroll-y-contain p-2 min-[870px]:gap-5 min-[870px]:overflow-visible min-[870px]:p-3.5 ${
+              isSidebarCollapsed ? 'max-[869px]:items-center max-[869px]:gap-4 max-[869px]:p-2.5' : ''
+            }`}
+          >
+            <button
+              type="button"
+              id="workshop-sidebar-toggle"
+              onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isSidebarCollapsed}
+              aria-controls="workshop-navigation"
+              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-amber-500/40 hover:bg-amber-500/5 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white min-[870px]:hidden"
+            >
+              {isSidebarCollapsed ? (
+                <>
+                  <PanelLeftOpen className="h-4 w-4 shrink-0" />
+                  <span>Expand</span>
+                </>
+              ) : (
+                <>
+                  <PanelLeftClose className="h-4 w-4 shrink-0" />
+                  <span>Collapse</span>
+                </>
+              )}
+            </button>
+
+            <Link
+              href="/workshop/job-card/new"
+              title="Create a new workshop job card"
+              aria-label="Create new job card"
+              className={`flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-alshaheen-crimson px-3 py-2 text-xs font-bold text-white shadow-md shadow-rose-950/20 transition hover:bg-alshaheen-crimsonHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#020616] ${
+                isSidebarCollapsed
+                  ? 'max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:px-1 max-[869px]:py-2'
+                  : ''
+              }`}
+            >
+              <PlusCircle className="h-4 w-4 shrink-0" />
+              <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>
+                Create New Job Card
+              </span>
+            </Link>
+
+            <div className="flex w-full shrink-0 flex-col gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800/80">
+              <p className={`px-2 text-[10px] font-bold tracking-wide text-slate-500 dark:text-slate-500 ${compactSidebarHeadingClass}`}>
+                Operations
+              </p>
+              <div className="flex flex-col items-stretch gap-2 max-[869px]:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('matrix')}
+                  aria-pressed={activeTab === 'matrix'}
+                  aria-label="12-Bay Matrix"
+                  title="12-Bay Matrix"
+                  className={sidebarItemClass(activeTab === 'matrix')}
+                >
+                  <Layers className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>12-Bay Matrix</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('cards')}
+                  aria-pressed={activeTab === 'cards'}
+                  aria-label={`Active Job Cards: ${activeCards.length}`}
+                  title={`Active Job Cards: ${activeCards.length}`}
+                  className={sidebarItemClass(activeTab === 'cards')}
+                >
+                  <Car className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Active Job Cards</span>
+                  <span className={`ml-auto rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-amber-400 ${isSidebarCollapsed ? 'max-[869px]:hidden' : ''}`}>
+                    {activeCards.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('closed')}
+                  aria-pressed={activeTab === 'closed'}
+                  aria-label={`Closed and Paid: ${closedTodayCards.length}`}
+                  title={`Closed and Paid: ${closedTodayCards.length}`}
+                  className={sidebarItemClass(activeTab === 'closed')}
+                >
+                  <CreditCard className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Closed &amp; Paid</span>
+                  <span className={`ml-auto rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-amber-400 ${isSidebarCollapsed ? 'max-[869px]:hidden' : ''}`}>
+                    {closedTodayCards.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('archive')}
+                  aria-pressed={activeTab === 'archive'}
+                  aria-label="Archive Ledger"
+                  title="Archive Ledger"
+                  className={sidebarItemClass(activeTab === 'archive')}
+                >
+                  <Archive className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Archive Ledger</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex w-full shrink-0 flex-col gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-800/80">
+              <p className={`px-2 text-[10px] font-bold tracking-wide text-slate-500 dark:text-slate-500 ${compactSidebarHeadingClass}`}>
+                Live Monitoring
+              </p>
+              <div className="flex flex-col items-stretch gap-2.5 max-[869px]:gap-3">
+                <Link
+                  href="/track"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open the customer vehicle tracking page"
+                  aria-label="Customer Tracker"
+                  className={`flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-xs font-semibold text-emerald-700 transition-colors duration-200 hover:border-emerald-500/60 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:text-emerald-400 ${
+                    isSidebarCollapsed
+                      ? 'max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:justify-center max-[869px]:px-1 max-[869px]:py-2'
+                      : ''
+                  }`}
+                >
+                  <Smartphone className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Customer Tracker</span>
+                </Link>
+                <Link
+                  href="/tv"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open the live lounge vehicle queue"
+                  aria-label="Lounge TV Live"
+                  className={`flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/5 px-3 py-2.5 text-xs font-semibold text-sky-700 transition-colors duration-200 hover:border-sky-500/60 hover:bg-sky-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:text-sky-400 ${
+                    isSidebarCollapsed
+                      ? 'max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:justify-center max-[869px]:px-1 max-[869px]:py-2'
+                      : ''
+                  }`}
+                >
+                  <Tv className="h-4 w-4 shrink-0" />
+                  <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>60&quot; Lounge TV (Live)</span>
+                </Link>
+              </div>
+            </div>
+          </nav>
+
+          <div className="shrink-0 p-2 min-[870px]:p-3">
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              title="Open workshop settings"
+              aria-label="Settings"
+              className={`flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white ${
+                isSidebarCollapsed
+                  ? 'max-[869px]:min-h-11 max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:px-1 max-[869px]:py-2'
+                  : ''
+              }`}
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Settings</span>
+            </button>
+          </div>
+          </div>
+        </aside>
+
+      <main
+        inert={!isSidebarCollapsed}
+        className={`workshop-main w-full min-w-0 flex-1 p-4 sm:p-5 lg:p-6 ${
+          activeTab === 'matrix'
+            ? 'overflow-y-auto'
+            : 'min-h-0 overflow-hidden md:overflow-y-auto'
+        }`}
+      >
+        <div
+          className={`workshop-dashboard-content mx-auto w-full max-w-[1400px] space-y-6 ${
+            activeTab === 'matrix'
+              ? ''
+              : 'flex h-full min-h-0 flex-col md:h-auto md:min-h-0'
+          }`}
+        >
         {/* Executive Operations HUD */}
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow sm:p-3.5">
+        <div className="workshop-kpi-grid grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Active in Workshop
             </span>
@@ -355,19 +608,19 @@ export default function WorkshopDashboard() {
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl border border-emerald-500/40 bg-white p-3 shadow-sm dark:bg-slate-900/80 dark:shadow sm:p-3.5">
+          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-emerald-500/30 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-emerald-800/50 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
               Ready for Exit
             </span>
             <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 animate-pulse">
+              <span className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                 {readyCards.length}
               </span>
               <span className="text-[10px] text-emerald-600/80 dark:text-emerald-300/80 font-mono">Announced</span>
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow sm:p-3.5">
+          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Settled Today
             </span>
@@ -379,18 +632,18 @@ export default function WorkshopDashboard() {
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl border border-amber-500/40 bg-white p-3 shadow-sm dark:bg-slate-900/80 dark:shadow sm:p-3.5">
+          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-amber-700/50 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:bg-[#181512] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
               Total Invoiced (PKR)
             </span>
             <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-xl font-black font-mono text-amber-600 dark:text-amber-400 truncate">
+              <span className="truncate text-xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
                 {totalInvoicedRevenue.toLocaleString()}
               </span>
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 dark:shadow sm:p-3.5">
+          <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Avg Turnaround
             </span>
@@ -405,7 +658,7 @@ export default function WorkshopDashboard() {
           </div>
 
           <div
-            className="min-w-0 rounded-2xl border border-purple-500/40 bg-white p-3 shadow-sm dark:bg-slate-900/80 dark:shadow sm:p-3.5"
+            className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-purple-700/50 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:bg-[#1d182b] dark:shadow-black/10"
             title="Share of job cards with a customer concern that have a saved AI diagnosis"
           >
             <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">
@@ -422,78 +675,19 @@ export default function WorkshopDashboard() {
           </div>
         </div>
 
-        {/* Tab & Navigation Controls */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-none sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-            <button
-              type="button"
-              onClick={() => setActiveTab('matrix')}
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-center text-[10px] font-bold leading-tight transition sm:px-3.5 sm:text-xs ${
-                activeTab === 'matrix'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Layers className="h-4 w-4 shrink-0" />
-              12-Bay Matrix
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('cards')}
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-center text-[10px] font-bold leading-tight transition sm:px-3.5 sm:text-xs ${
-                activeTab === 'cards'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-white'
-              }`}
-              aria-label={`Active Job Cards (${activeCards.length})`}
-            >
-              <Car className="h-4 w-4 shrink-0" />
-              <span className="sm:hidden">Active ({activeCards.length})</span>
-              <span className="hidden sm:inline">Active Job Cards ({activeCards.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('closed')}
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-center text-[10px] font-bold leading-tight transition sm:px-3.5 sm:text-xs ${
-                activeTab === 'closed'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-white'
-              }`}
-              aria-label={`Closed & Paid Today (${closedTodayCards.length})`}
-            >
-              <CreditCard className="h-4 w-4 shrink-0" />
-              <span className="sm:hidden">Closed ({closedTodayCards.length})</span>
-              <span className="hidden sm:inline">Closed & Paid Today ({closedTodayCards.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('archive')}
-              className={`flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-center text-[10px] font-bold leading-tight transition sm:px-3.5 sm:text-xs ${
-                activeTab === 'archive'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Archive className="h-4 w-4 shrink-0" />
-              <span className="sm:hidden">Archive</span>
-              <span className="hidden sm:inline">Archive Ledger</span>
-            </button>
-          </div>
-
+        {/* Bay Filters and Registry Search */}
+        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0c1323] dark:shadow-black/10 sm:flex-row sm:items-center sm:justify-between">
           {activeTab === 'matrix' && (
-            <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 text-[10px] dark:border-slate-800 dark:bg-slate-950 sm:flex sm:w-auto sm:gap-1.5 sm:text-xs">
+            <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] dark:border-slate-800/80 dark:bg-[#020617] sm:flex sm:w-auto sm:gap-1.5 sm:text-xs">
               <button
                 type="button"
                 onClick={() => setSelectedBayFilter('ALL')}
                 aria-label="Show all 12 bays"
                 className={`min-h-9 rounded-lg px-1.5 py-1 font-semibold transition sm:px-2.5 ${
                   selectedBayFilter === 'ALL'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white dark:shadow-none'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white dark:shadow-none'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
+                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400`}
               >
                 <span className="sm:hidden">All Bays</span>
                 <span className="hidden sm:inline">All 12 Bays</span>
@@ -504,9 +698,9 @@ export default function WorkshopDashboard() {
                 aria-label="Show 6 workshop bays"
                 className={`min-h-9 rounded-lg px-1.5 py-1 font-semibold transition sm:px-2.5 ${
                   selectedBayFilter === 'WORKSHOP'
-                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40'
+                    ? 'border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-400'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
+                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400`}
               >
                 <span className="sm:hidden">Workshop</span>
                 <span className="hidden sm:inline">6 Workshop Bays</span>
@@ -517,9 +711,9 @@ export default function WorkshopDashboard() {
                 aria-label="Show 6 wash bays"
                 className={`min-h-9 rounded-lg px-1.5 py-1 font-semibold transition sm:px-2.5 ${
                   selectedBayFilter === 'CAR_WASH'
-                    ? 'bg-sky-500/20 text-sky-700 dark:text-sky-400 border border-sky-500/40'
+                    ? 'border border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-300'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
+                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
               >
                 <span className="sm:hidden">Wash</span>
                 <span className="hidden sm:inline">6 Wash Bays</span>
@@ -534,8 +728,9 @@ export default function WorkshopDashboard() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Plate, Name, RO #..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 dark:bg-slate-950 dark:border-slate-800 dark:text-white dark:placeholder-slate-500"
+                aria-label="Search job cards by plate number, customer, or job card number"
+                placeholder="Search plate number, customer, RO..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
               />
             </div>
           )}
@@ -551,7 +746,7 @@ export default function WorkshopDashboard() {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="settlement-dialog-title"
-                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:p-6"
+                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-[#0f1425] sm:p-6"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="mb-4 flex items-start gap-3">
@@ -598,21 +793,21 @@ export default function WorkshopDashboard() {
 
         {/* TAB 1: 12-BAY MATRIX VIEW */}
         {activeTab === 'matrix' && (
-          <div className="min-w-0 space-y-6 sm:space-y-8">
+          <div className="min-w-0 space-y-7 sm:space-y-9">
             {/* Workshop Bays (1–6) */}
             {(selectedBayFilter === 'ALL' || selectedBayFilter === 'WORKSHOP') && (
-              <div className="min-w-0 space-y-3">
-                <div className="flex flex-col gap-1 border-b border-slate-200 dark:border-slate-800 pb-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-4">
+                <div className="flex flex-col gap-1.5 border-b border-slate-200 pb-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-start gap-2">
-                    <Wrench className="mt-0.5 h-5 w-5 shrink-0 text-amber-500 dark:text-amber-400" />
-                    <h3 className="min-w-0 text-xs font-bold uppercase leading-snug tracking-wider text-slate-900 dark:text-white sm:text-sm">
+                    <Wrench className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                    <h3 className="min-w-0 text-sm font-bold leading-snug text-slate-900 dark:text-white sm:text-base">
                       Workshop Bays (Diagnostics, Mechanical & Detailing)
                     </h3>
                   </div>
-                  <span className="pl-7 font-mono text-[10px] text-slate-500 sm:pl-0 sm:text-xs">Bays 1 to 6</span>
+                  <span className="pl-7 text-xs font-medium text-slate-500 dark:text-slate-400 sm:pl-0">Bays 1 to 6</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr xl:grid-cols-3">
                   {WORKSHOP_BAYS.map((bay) => {
                     const assignedCard = activeCards.find(
                       (c) => c.bay_category === 'WORKSHOP' && Number(c.bay_number) === bay.id
@@ -626,6 +821,7 @@ export default function WorkshopDashboard() {
                         bayNumber={bay.id}
                         bayName={bay.name}
                         card={assignedCard}
+                        loading={loading}
                         isLocked={isLocked}
                         onMoveBay={handleMoveBay}
                         onUpdateStatus={handleUpdateStatus}
@@ -638,18 +834,18 @@ export default function WorkshopDashboard() {
 
             {/* Car Wash Bays (1–6) */}
             {(selectedBayFilter === 'ALL' || selectedBayFilter === 'CAR_WASH') && (
-              <div className="min-w-0 space-y-3">
-                <div className="flex flex-col gap-1 border-b border-slate-200 dark:border-slate-800 pb-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-4">
+                <div className="flex flex-col gap-1.5 border-b border-slate-200 pb-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-start gap-2">
-                    <Droplets className="mt-0.5 h-5 w-5 shrink-0 text-sky-500 dark:text-sky-400" />
-                    <h3 className="min-w-0 text-xs font-bold uppercase leading-snug tracking-wider text-slate-900 dark:text-white sm:text-sm">
+                    <Droplets className="mt-0.5 h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <h3 className="min-w-0 text-sm font-bold leading-snug text-slate-900 dark:text-white sm:text-base">
                       Car Wash & Detailing Bays (1–6)
                     </h3>
                   </div>
-                  <span className="pl-7 font-mono text-[10px] text-slate-500 sm:pl-0 sm:text-xs">Wash Bays 1 to 6</span>
+                  <span className="pl-7 text-xs font-medium text-slate-500 dark:text-slate-400 sm:pl-0">Wash Bays 1 to 6</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr xl:grid-cols-3">
                   {CAR_WASH_BAYS.map((bay) => {
                     const assignedCard = activeCards.find(
                       (c) => c.bay_category === 'CAR_WASH' && Number(c.bay_number) === bay.id
@@ -663,6 +859,7 @@ export default function WorkshopDashboard() {
                         bayNumber={bay.id}
                         bayName={bay.name}
                         card={assignedCard}
+                        loading={loading}
                         isLocked={isLocked}
                         onMoveBay={handleMoveBay}
                         onUpdateStatus={handleUpdateStatus}
@@ -677,50 +874,74 @@ export default function WorkshopDashboard() {
 
         {/* TAB 2, 3, 4: CARDS / CLOSED / ARCHIVE DATABASE */}
         {activeTab !== 'matrix' && (
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm dark:bg-slate-900/80 dark:border-slate-800 dark:shadow-xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+          <div
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10 md:flex-none"
+          >
+            <p className="px-4 pt-3 text-[11px] text-slate-500 dark:text-slate-400 sm:hidden">
+              Swipe left or right to view all columns.
+            </p>
+            <div
+              role="region"
+              aria-label="Scrollable job card table"
+              tabIndex={0}
+              className="workshop-table-scroll min-h-0 flex-1 overflow-auto overscroll-contain touch-pan-x focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 md:flex-none md:overflow-x-auto md:overflow-y-visible"
+            >
+              <table className="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 font-semibold dark:bg-slate-950 dark:text-slate-400 dark:border-slate-800">
-                    <th className="py-3 px-4">RO #</th>
-                    <th className="py-3 px-4">Plate No</th>
-                    <th className="py-3 px-4">Make & Model</th>
-                    <th className="py-3 px-4">Customer</th>
-                    <th className="py-3 px-4">Assigned Bay</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Net Payable</th>
-                    <th className="py-3 px-4 text-center">Actions</th>
+                  <tr className="border-b border-slate-200 bg-slate-100 font-semibold text-slate-600 dark:border-slate-800 dark:bg-[#020617] dark:text-slate-300">
+                    <th className="whitespace-nowrap px-4 py-3">RO #</th>
+                    <th className="whitespace-nowrap px-4 py-3">Plate No</th>
+                    <th className="whitespace-nowrap px-4 py-3">Make &amp; Model</th>
+                    <th className="whitespace-nowrap px-4 py-3">Customer</th>
+                    <th className="whitespace-nowrap px-4 py-3">Assigned Bay</th>
+                    <th className="whitespace-nowrap px-4 py-3">Status</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right">Net Payable</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800/60 dark:bg-slate-900/30">
-                  {filteredRegistry.map((card) => {
+                  {loading && jobCards.length === 0
+                    ? Array.from({ length: REGISTRY_PAGE_SIZE }, (_, index) => (
+                        <tr key={`loading-${index}`} aria-hidden="true">
+                          {Array.from({ length: 8 }, (_, cellIndex) => (
+                            <td key={cellIndex} className="px-4 py-4">
+                              <div className="h-4 animate-pulse rounded bg-slate-200 dark:bg-slate-700/60" />
+                            </td>
+                          ))}
+                        </tr>
+                      ))
+                    : visibleRegistry.map((card, index) => {
                     const isReady = card.status === 'READY_FOR_DELIVERY';
                     const isClosed = card.status === 'CLOSED_PAID';
 
                     return (
-                      <tr key={card.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
-                        <td className="py-3 px-4 font-mono font-bold text-amber-600 dark:text-amber-400">
+                      <tr
+                        key={card.id}
+                        className="workshop-registry-row transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
+                      >
+                        <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-amber-600 dark:text-amber-400">
                           {card.job_card_number}
                         </td>
-                        <td className="py-3 px-4 font-mono font-black text-slate-900 dark:text-white">
-                          <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 border border-amber-500/30 dark:bg-amber-400/10 dark:text-amber-300 dark:border-amber-400/30">
+                        <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
+                          <span className="rounded-md border border-amber-700/50 bg-amber-500/10 px-2 py-1 text-amber-800 dark:bg-amber-950/90 dark:text-amber-400">
                             {card.plate_number}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
+                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800 dark:text-slate-200">
                           {card.make_model} {card.variant ? `(${card.variant})` : ''}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900 dark:text-white">{card.customer_name}</div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                             {card.customer_phone}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-mono">
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-700 dark:text-slate-300">
                           {card.bay_category === 'CAR_WASH' ? 'Wash Bay' : 'Workshop Bay'}{' '}
                           {card.bay_number}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="whitespace-nowrap px-4 py-3">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                               isReady
@@ -733,14 +954,14 @@ export default function WorkshopDashboard() {
                             {card.status.replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
                           {(card.net_payable || 0).toLocaleString()} PKR
                         </td>
-                        <td className="py-3 px-4 text-center">
+                        <td className="whitespace-nowrap px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
                             <Link
                               href={`/workshop/job-card/${card.id}`}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition text-[11px] font-semibold"
+                              className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             >
                               Edit / Print
                             </Link>
@@ -749,7 +970,7 @@ export default function WorkshopDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleUpdateStatus(card.id, 'CLOSED_PAID', card.updated_at)}
-                                className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white transition text-[11px] font-bold"
+                                className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 title="Settle & Mark Paid"
                               >
                                 Settle
@@ -761,24 +982,73 @@ export default function WorkshopDashboard() {
                     );
                   })}
 
-                  {filteredRegistry.length === 0 && (
+                  {!loading && filteredRegistry.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-slate-500 italic">
-                        No records match the current filter.
+                        {searchQuery.trim()
+                          ? 'No job cards match that search. Check the plate number and try again.'
+                          : 'No records match the current filter.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+                {loading && jobCards.length === 0
+                  ? 'Loading job cards...'
+                  : `Showing ${firstVisibleRegistryItem}–${lastVisibleRegistryItem} of ${filteredRegistry.length} job cards`}
+              </p>
+              {filteredRegistry.length > REGISTRY_PAGE_SIZE && (
+                <nav aria-label="Job card pages" className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRegistryPage((current) => Math.max(1, current - 1))}
+                    disabled={currentRegistryPage === 1}
+                    className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Previous
+                  </button>
+                  {visiblePageNumbers.map((pageNumber) => (
+                    <button
+                      key={pageNumber}
+                      type="button"
+                      onClick={() => setRegistryPage(pageNumber)}
+                      aria-label={`Go to page ${pageNumber}`}
+                      aria-current={currentRegistryPage === pageNumber ? 'page' : undefined}
+                      className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        currentRegistryPage === pageNumber
+                          ? 'border-amber-500 bg-amber-500 text-slate-950'
+                          : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {pageNumber}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRegistryPage((current) => Math.min(totalRegistryPages, current + 1))
+                    }
+                    disabled={currentRegistryPage === totalRegistryPages}
+                    className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </div>
           </div>
         )}
+        </div>
       </main>
+      </div>
 
       {/* Settings Modal */}
       {settingsModalOpen && (
         <div className="fixed inset-0 bg-slate-900/50 dark:bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl dark:bg-slate-900 dark:border-slate-700">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl dark:bg-[#0f1425] dark:border-slate-700">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
                 <Settings className="w-4 h-4 text-amber-500 dark:text-amber-400" />

@@ -34,17 +34,18 @@ export default function CustomerTrackPage() {
       return;
     }
 
+    const normalizedQuery = query.trim();
     setLoading(true);
+    setStatusData(null);
 
     try {
-      const res = await fetch(`/api/track?plate=${encodeURIComponent(query.trim())}`, {
+      const res = await fetch(`/api/track?plate=${encodeURIComponent(normalizedQuery)}`, {
         cache: 'no-store',
       });
       const json = await res.json();
 
       if (!res.ok || !json.data) {
-        setStatusData(null);
-        toast.error(json.error || `No active job card found for plate "${query.trim()}".`);
+        toast.error(json.error || `No active job card found for plate "${normalizedQuery}".`);
       } else {
         setStatusData(json.data);
         toast.success('Vehicle status found.');
@@ -126,12 +127,35 @@ export default function CustomerTrackPage() {
               disabled={loading}
               className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition shadow disabled:opacity-50"
             >
-              <Search className="w-4 h-4" />
+              {loading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4" />
+              )}
               {loading ? 'Tracking...' : 'Track'}
             </button>
           </div>
 
         </div>
+
+        {loading && (
+          <div role="status" aria-label="Loading vehicle status" className="space-y-4">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="h-5 w-28 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-5 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+              <div className="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+            </div>
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="h-4 w-36 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="flex justify-between gap-4">
+                  <div className="h-3 w-24 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+                  <div className="h-3 w-32 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Live Status Card */}
         {statusData && (
