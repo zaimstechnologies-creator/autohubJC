@@ -335,7 +335,6 @@ export default function WorkshopDashboard() {
 
       toast.success('Job card moved to Deleted.');
       setDeleteDialogCard(null);
-      setJobCardListTab('deleted');
       await loadJobCards();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to delete job card.');
@@ -358,7 +357,6 @@ export default function WorkshopDashboard() {
       if (!response.ok) throw new Error(result.error || 'Failed to restore job card.');
 
       toast.success('Job card restored to Active.');
-      setJobCardListTab('active');
       await loadJobCards();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to restore job card.');
@@ -874,8 +872,9 @@ export default function WorkshopDashboard() {
 
         {/* Bay Filters and Registry Search */}
         {activeTab !== 'tracker' && (
-        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0c1323] dark:shadow-black/10 sm:flex-row sm:items-center sm:justify-between">
+        <>
           {activeTab === 'matrix' && (
+            <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0c1323] dark:shadow-black/10 sm:flex-row sm:items-center sm:justify-between">
             <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] dark:border-slate-800/80 dark:bg-[#020617] sm:flex sm:w-auto sm:gap-1.5 sm:text-xs">
               <button
                 type="button"
@@ -917,40 +916,7 @@ export default function WorkshopDashboard() {
                 <span className="hidden sm:inline">6 Wash Bays</span>
               </button>
             </div>
-          )}
-
-          {activeTab !== 'matrix' && (
-            <>
-              {activeTab === 'archive' && (
-                <DateRangeFilter
-                  fromDate={archiveFromDate}
-                  toDate={archiveToDate}
-                  onFromDateChange={setArchiveFromDate}
-                  onToDateChange={setArchiveToDate}
-                />
-              )}
-              {activeTab === 'closed' && (
-                <ClosedTimeFilter
-                  fromTime={closedFromTime}
-                  toTime={closedToTime}
-                  onFromTimeChange={setClosedFromTime}
-                  onToTimeChange={setClosedToTime}
-                />
-              )}
-              {activeTab !== 'cards' && (
-                <div className="relative w-full sm:ml-auto sm:min-w-[240px] sm:w-auto">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Search job cards by plate number, customer, or job card number"
-                    placeholder="Search plate number, customer, RO..."
-                    className="w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
-                  />
-                </div>
-              )}
-            </>
+            </div>
           )}
 
           <Dialog
@@ -1075,7 +1041,7 @@ export default function WorkshopDashboard() {
               </DialogContent>
             )}
           </Dialog>
-        </div>
+        </>
         )}
 
         {activeTab === 'tracker' && (
@@ -1164,6 +1130,38 @@ export default function WorkshopDashboard() {
           <div
             className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10"
           >
+            {(activeTab === 'closed' || activeTab === 'archive') && (
+              <div className="flex flex-col gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-[#020617] sm:px-5 md:flex-row md:items-center">
+                <div className="flex min-w-0 flex-col gap-2 md:w-full md:flex-row md:items-center md:justify-between">
+                  {activeTab === 'archive' ? (
+                    <DateRangeFilter
+                      fromDate={archiveFromDate}
+                      toDate={archiveToDate}
+                      onFromDateChange={setArchiveFromDate}
+                      onToDateChange={setArchiveToDate}
+                    />
+                  ) : (
+                    <ClosedTimeFilter
+                      fromTime={closedFromTime}
+                      toTime={closedToTime}
+                      onFromTimeChange={setClosedFromTime}
+                      onToTimeChange={setClosedToTime}
+                    />
+                  )}
+                  <div className="relative w-full min-w-0 md:w-72 md:flex-none">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      aria-label="Search job cards by plate number, customer, or job card number"
+                      placeholder="Search plate number, customer, RO..."
+                      className="w-full cursor-text rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
             {activeTab === 'cards' && (
               <>
                 <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
@@ -1390,7 +1388,7 @@ export default function WorkshopDashboard() {
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#020617] sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
                 {loading && jobCards.length === 0
                   ? 'Loading job cards...'

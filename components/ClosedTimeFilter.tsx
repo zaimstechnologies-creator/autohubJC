@@ -55,7 +55,9 @@ export default function ClosedTimeFilter({
               max={toTime || undefined}
               onChange={(event) => onFromTimeChange(event.target.value)}
               aria-label="Filter today's closed cards from time"
-              className="h-7 cursor-pointer rounded-none border-0 bg-transparent p-0 pr-8 text-sm font-medium text-slate-800 shadow-none focus-visible:ring-0 dark:bg-transparent dark:text-slate-100 [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0"
+              className={`h-7 cursor-pointer rounded-none border-0 bg-transparent p-0 pr-8 text-sm font-medium shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0 ${
+                fromTime ? 'text-slate-800 dark:text-slate-100' : 'text-transparent'
+              }`}
             />
             {!fromTime && (
               <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-sm text-slate-400 dark:text-slate-500">
@@ -93,7 +95,9 @@ export default function ClosedTimeFilter({
               min={fromTime || undefined}
               onChange={(event) => onToTimeChange(event.target.value)}
               aria-label="Filter today's closed cards to time"
-              className="h-7 cursor-pointer rounded-none border-0 bg-transparent p-0 pr-8 text-sm font-medium text-slate-800 shadow-none focus-visible:ring-0 dark:bg-transparent dark:text-slate-100 [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0"
+              className={`h-7 cursor-pointer rounded-none border-0 bg-transparent p-0 pr-8 text-sm font-medium shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0 ${
+                toTime ? 'text-slate-800 dark:text-slate-100' : 'text-transparent'
+              }`}
             />
             {!toTime && (
               <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-sm text-slate-400 dark:text-slate-500">
