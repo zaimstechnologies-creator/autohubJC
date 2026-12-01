@@ -63,7 +63,7 @@ function formatHours(hours: number) {
 export default function WorkshopDashboard() {
   const { jobCards, loading, loadJobCards } = useJobCards();
   const { theme, setTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<'matrix' | 'cards' | 'closed' | 'archive' | 'settings'>('matrix');
+  const [activeTab, setActiveTab] = useState<'matrix' | 'cards' | 'closed' | 'archive' | 'tracker' | 'settings'>('matrix');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [selectedBayFilter, setSelectedBayFilter] = useState<'ALL' | 'WORKSHOP' | 'CAR_WASH'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -520,13 +520,20 @@ export default function WorkshopDashboard() {
                 Live Monitoring
               </p>
               <div className="flex flex-col items-stretch gap-2.5 max-[869px]:gap-3">
-                <Link
-                  href="/track"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Open the customer vehicle tracking page"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('tracker');
+                    setIsSidebarCollapsed(true);
+                  }}
+                  aria-pressed={activeTab === 'tracker'}
+                  title="Show customer vehicle tracking in this dashboard"
                   aria-label="Customer Tracker"
-                  className={`flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-xs font-semibold text-emerald-700 transition-colors duration-200 hover:border-emerald-500/60 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:text-emerald-400 ${
+                  className={`flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors hover:border-emerald-500/60 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:text-emerald-400 ${
+                    activeTab === 'tracker'
+                      ? 'border-emerald-500/60 bg-emerald-500/10'
+                      : 'border-emerald-500/30 bg-emerald-500/5'
+                  } ${
                     isSidebarCollapsed
                       ? 'max-[869px]:flex-col max-[869px]:gap-2 max-[869px]:justify-center max-[869px]:px-1 max-[869px]:py-2'
                       : ''
@@ -534,7 +541,7 @@ export default function WorkshopDashboard() {
                 >
                   <Smartphone className="h-4 w-4 shrink-0" />
                   <span className={`whitespace-nowrap ${compactSidebarLabelClass}`}>Customer Tracker</span>
-                </Link>
+                </button>
                 <Link
                   href="/tv"
                   target="_blank"
@@ -585,6 +592,7 @@ export default function WorkshopDashboard() {
           }`}
         >
         {/* Executive Operations HUD */}
+        {activeTab !== 'tracker' && (
         <div className="workshop-kpi-grid grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <div className="workshop-stat-card flex min-h-24 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0f1425] dark:shadow-black/10">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
@@ -664,8 +672,10 @@ export default function WorkshopDashboard() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Bay Filters and Registry Search */}
+        {activeTab !== 'tracker' && (
         <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/90 dark:bg-[#0c1323] dark:shadow-black/10 sm:flex-row sm:items-center sm:justify-between">
           {activeTab === 'matrix' && (
             <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] dark:border-slate-800/80 dark:bg-[#020617] sm:flex sm:w-auto sm:gap-1.5 sm:text-xs">
@@ -780,6 +790,18 @@ export default function WorkshopDashboard() {
             </div>
           )}
         </div>
+        )}
+
+        {activeTab === 'tracker' && (
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#050915]">
+            <iframe
+              title="Customer vehicle tracking"
+              src="/track"
+              loading="lazy"
+              className="block h-[calc(100dvh-5rem)] min-h-[700px] w-full border-0 bg-slate-50 dark:bg-[#070b14]"
+            />
+          </section>
+        )}
 
         {/* TAB 1: 12-BAY MATRIX VIEW */}
         {activeTab === 'matrix' && (
@@ -863,7 +885,7 @@ export default function WorkshopDashboard() {
         )}
 
         {/* TAB 2, 3, 4: CARDS / CLOSED / ARCHIVE DATABASE */}
-        {activeTab !== 'matrix' && (
+        {activeTab !== 'matrix' && activeTab !== 'tracker' && (
           <div
             className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10"
           >
@@ -874,7 +896,7 @@ export default function WorkshopDashboard() {
               role="region"
               aria-label="Scrollable job card table"
               tabIndex={0}
-              className="workshop-table-scroll w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
+              className="workshop-table-scroll min-w-0 w-full max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
             >
               <table className="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead>

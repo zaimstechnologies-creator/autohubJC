@@ -120,8 +120,40 @@ body {
 }
 
 .workshop-table-scroll {
-  scrollbar-width: thin;
+  scrollbar-width: auto;
+  scrollbar-color: #64748b #e2e8f0;
   -webkit-overflow-scrolling: touch;
+}
+
+.workshop-table-scroll::-webkit-scrollbar {
+  height: 12px;
+}
+
+.workshop-table-scroll::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+
+.workshop-table-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border: 3px solid #e2e8f0;
+  border-radius: 9999px;
+}
+
+.workshop-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+html.dark .workshop-table-scroll {
+  scrollbar-color: #64748b #0b1221;
+}
+
+html.dark .workshop-table-scroll::-webkit-scrollbar-track {
+  background: #0b1221;
+}
+
+html.dark .workshop-table-scroll::-webkit-scrollbar-thumb {
+  border-color: #0b1221;
 }
 
 .workshop-table-scroll thead th {
