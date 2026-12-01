@@ -122,28 +122,28 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-100 dark:bg-[#0b1428] px-4 py-8 text-slate-900 transition-colors duration-200">
+    <main className="flex min-h-[100dvh] flex-col bg-slate-100 px-[clamp(0.75rem,3vw,1.5rem)] py-[clamp(1rem,4vh,2rem)] text-slate-900 transition-colors duration-200 dark:bg-[#0b1428]">
       <section
         aria-labelledby="login-title"
-        className="w-full max-w-[508px] rounded-[24px] bg-white px-7 py-9 shadow-[0_24px_70px_rgba(0,0,0,0.35)] sm:-translate-y-16 sm:px-[35px] sm:py-11"
+        className="my-auto w-full max-w-[508px] self-center rounded-[24px] bg-white px-[clamp(1.25rem,5vw,2.25rem)] py-[clamp(1.25rem,5vh,2.75rem)] shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
       >
-        <div className="mb-5 flex justify-center">
+        <div className="mb-[clamp(0.75rem,2.5vh,1.25rem)] flex justify-center">
           <img
             src="/logo.png"
             alt="Al Shaheen Auto Hub"
-            className="h-[62px] w-auto object-contain"
+            className="h-[clamp(48px,8vh,62px)] w-auto object-contain"
           />
         </div>
-        <header className="mb-7 text-center">
-          <h1 id="login-title" className="text-[23px] font-black tracking-[0.01em] text-[#17233e]">
+        <header className="mb-[clamp(1rem,3vh,1.75rem)] text-center">
+          <h1 id="login-title" className="text-[clamp(1.25rem,2vw,1.4375rem)] font-black tracking-[0.01em] text-[#17233e]">
             AL SHAHEEN AUTO HUB
           </h1>
-          <p className="mt-1 text-[14px] text-slate-500">
+          <p className="mt-1 text-[clamp(0.8rem,1.1vw,0.875rem)] text-slate-500">
             Enterprise Workshop, AI Diagnostics &amp; Lounge TV System
           </p>
         </header>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-[clamp(1rem,3.3vh,1.25rem)]">
           <div>
             <label
               htmlFor="username"

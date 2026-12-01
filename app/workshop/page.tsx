@@ -346,13 +346,7 @@ export default function WorkshopDashboard() {
     : '';
 
   return (
-    <div
-      className={`workshop-dashboard flex flex-col bg-slate-100 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070b14] dark:text-slate-100 ${
-        activeTab === 'matrix'
-          ? 'min-h-screen'
-          : 'h-dvh overflow-hidden md:h-auto md:min-h-screen md:overflow-visible'
-      }`}
-    >
+    <div className="workshop-dashboard flex min-h-screen flex-col bg-slate-100 font-sans text-slate-900 transition-colors duration-200 dark:bg-[#070b14] dark:text-slate-100">
       {/* Top Header Bar */}
       <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 shadow-sm shadow-slate-900/[0.03] backdrop-blur-md dark:border-slate-800/80 dark:bg-[#020616]/95 dark:shadow-black/10 sm:px-5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -412,9 +406,9 @@ export default function WorkshopDashboard() {
           }`}
         >
           <div
-            className={`flex h-full w-full flex-col border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#020616] min-[870px]:relative min-[870px]:inset-auto min-[870px]:z-auto min-[870px]:w-full min-[870px]:shadow-none ${
+            className={`flex h-full flex-col border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#020616] min-[870px]:relative min-[870px]:inset-auto min-[870px]:z-auto min-[870px]:w-full min-[870px]:shadow-none ${
               isSidebarCollapsed
-                ? 'relative'
+                ? 'relative w-full'
                 : 'absolute inset-y-0 left-0 z-40 w-56 shadow-2xl shadow-black/30'
             }`}
           >
@@ -581,17 +575,13 @@ export default function WorkshopDashboard() {
 
       <main
         inert={!isSidebarCollapsed}
-        className={`workshop-main w-full min-w-0 flex-1 p-4 sm:p-5 lg:p-6 ${
-          activeTab === 'matrix'
-            ? 'overflow-y-auto'
-            : 'min-h-0 overflow-hidden md:overflow-y-auto'
-        }`}
+        className="workshop-main w-full min-w-0 flex-1 p-4 sm:p-5 lg:p-6"
       >
         <div
           className={`workshop-dashboard-content mx-auto w-full max-w-[1400px] space-y-6 ${
             activeTab === 'matrix'
               ? ''
-              : 'flex h-full min-h-0 flex-col md:h-auto md:min-h-0'
+              : 'flex flex-col'
           }`}
         >
         {/* Executive Operations HUD */}
@@ -875,7 +865,7 @@ export default function WorkshopDashboard() {
         {/* TAB 2, 3, 4: CARDS / CLOSED / ARCHIVE DATABASE */}
         {activeTab !== 'matrix' && (
           <div
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10 md:flex-none"
+            className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-[#050915] dark:shadow-black/10"
           >
             <p className="px-4 pt-3 text-[11px] text-slate-500 dark:text-slate-400 sm:hidden">
               Swipe left or right to view all columns.
@@ -884,7 +874,7 @@ export default function WorkshopDashboard() {
               role="region"
               aria-label="Scrollable job card table"
               tabIndex={0}
-              className="workshop-table-scroll min-h-0 flex-1 overflow-auto overscroll-contain touch-pan-x focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 md:flex-none md:overflow-x-auto md:overflow-y-visible"
+              className="workshop-table-scroll w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
             >
               <table className="w-full min-w-[900px] border-collapse text-left text-sm">
                 <thead>
