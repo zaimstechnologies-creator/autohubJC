@@ -19,6 +19,7 @@ import {
   Car,
   CreditCard,
   FileText,
+  FileDown,
   Sun,
   Moon,
   PanelLeftClose,
@@ -129,6 +130,13 @@ function matchesClosedTimeRange(card: JobCard, fromTime: string, toTime: string)
   if (fromTime && closedTime < fromTime) return false;
   if (toTime && closedTime > toTime) return false;
   return true;
+}
+
+function csvCell(value: string | number) {
+  const text = String(value);
+  const safeText =
+    typeof value === 'string' && /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
 }
 
 export default function WorkshopDashboard() {
@@ -516,6 +524,46 @@ export default function WorkshopDashboard() {
     { length: Math.min(5, totalRegistryPages) },
     (_, index) => firstPageInWindow + index
   );
+
+  const handleDownloadArchiveCsv = () => {
+    const header = [
+      'RO #',
+      'Plate No',
+      'Make & Model',
+      'Customer',
+      'Phone',
+      'Assigned Bay',
+      'Closed At',
+      'Status',
+      'Net Payable (PKR)',
+    ];
+    const rows = filteredRegistry.map((card) => [
+      card.job_card_number,
+      card.plate_number,
+      `${card.make_model}${card.variant ? ` (${card.variant})` : ''}`,
+      card.customer_name,
+      card.customer_phone,
+      `${card.bay_category === 'CAR_WASH' ? 'Wash Bay' : 'Workshop Bay'} ${card.bay_number}`,
+      formatArchiveClosedAt(card.closed_at || card.updated_at),
+      card.status.replace(/_/g, ' '),
+      Number.isFinite(card.net_payable) ? card.net_payable : 0,
+    ]);
+    const csv = `\uFEFF${[header, ...rows]
+      .map((row) => row.map(csvCell).join(','))
+      .join('\r\n')}`;
+
+    try {
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `archive-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      toast.success(`Downloaded ${filteredRegistry.length} archive records as CSV.`);
+    } catch {
+      toast.error('Unable to download the archive as CSV. Please try again.');
+    }
+  };
 
   const sidebarItemClass = (selected: boolean) =>
     `flex min-h-10 w-full shrink-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
@@ -1148,16 +1196,30 @@ export default function WorkshopDashboard() {
                       onToTimeChange={setClosedToTime}
                     />
                   )}
-                  <div className="relative w-full min-w-0 md:w-72 md:flex-none">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
-                      aria-label="Search job cards by plate number, customer, or job card number"
-                      placeholder="Search plate number, customer, RO..."
-                      className="w-full cursor-text rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
-                    />
+                  <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row md:w-auto md:flex-none">
+                    {activeTab === 'archive' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleDownloadArchiveCsv}
+                        disabled={loading || filteredRegistry.length === 0}
+                        className="h-10 w-full gap-2 border-slate-300 text-slate-700 hover:border-amber-500 hover:bg-amber-50 hover:text-slate-900 focus-visible:ring-amber-400 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-amber-500/10 dark:hover:text-amber-300 sm:w-auto"
+                      >
+                        <FileDown className="h-4 w-4" />
+                        Download CSV
+                      </Button>
+                    )}
+                    <div className="relative w-full min-w-0 md:w-72 md:flex-none">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        aria-label="Search job cards by plate number, customer, or job card number"
+                        placeholder="Search plate number, customer, RO..."
+                        className="w-full cursor-text rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-[#020617] dark:text-white dark:placeholder-slate-500"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
